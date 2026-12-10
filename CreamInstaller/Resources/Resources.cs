@@ -197,23 +197,45 @@ internal static class Resources
             return dllDirectories.Count > 0 ? dllDirectories : null;
         });
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Md5HashCache = new();
+    // Keyed by path but checked against size and write time: installs, updates and restores replace files in place.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long length, DateTime written, string hash)> Md5HashCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> EmbeddedMd5Cache = new();
 
 #pragma warning disable CA5351
     private static string ComputeMD5(this string filePath)
     {
-        if (Md5HashCache.TryGetValue(filePath, out string cached))
-            return cached;
-        string hash = filePath.FileExists() && filePath.ReadFileBytes(true) is { } bytes
+        if (!filePath.FileExists())
+            return null;
+        FileInfo info = new(filePath);
+        if (Md5HashCache.TryGetValue(filePath, out var cached) && cached.length == info.Length &&
+            cached.written == info.LastWriteTimeUtc)
+            return cached.hash;
+        string hash = filePath.ReadFileBytes(true) is { } bytes
             ? BitConverter.ToString(MD5.HashData(bytes)).Replace("-", "").ToUpperInvariant()
             : null;
-        Md5HashCache[filePath] = hash;
+        Md5HashCache[filePath] = (info.Length, info.LastWriteTimeUtc, hash);
         return hash;
     }
+
+    /// <summary>True when the file is byte-identical to one of the given embedded resources, i.e. the version this build ships.</summary>
+    internal static bool IsEmbeddedResource(this string filePath, params string[] resourceIdentifiers)
+        => filePath.ComputeMD5() is { } hash && resourceIdentifiers.Any(resourceIdentifier =>
+            EmbeddedMd5Cache.GetOrAdd(resourceIdentifier, static id =>
+            {
+                using Stream resource = Assembly.GetExecutingAssembly()
+                    .GetManifestResourceStream("CreamInstaller.Resources." + id);
+                return resource is null
+                    ? null
+                    : BitConverter.ToString(MD5.HashData(resource)).Replace("-", "").ToUpperInvariant();
+            }) == hash);
 #pragma warning restore CA5351
 
     internal static bool IsResourceFile(this string filePath, ResourceIdentifier identifier)
         => filePath.ComputeMD5() is { } hash && ResourceMD5s[identifier].Contains(hash);
+
+    /// <summary>Checks against one unlocker's own hash list (e.g. SmokeAPI.ResourceMD5s) rather than the CreamAPI+SmokeAPI union.</summary>
+    internal static bool IsResourceFile(this string filePath, Dictionary<ResourceIdentifier, HashSet<string>> md5s)
+        => filePath.ComputeMD5() is { } hash && md5s.Values.Any(hashes => hashes.Contains(hash));
 
     internal static bool IsResourceFile(this string filePath) => filePath.ComputeMD5() is { } hash &&
                                                                  ResourceMD5s.Values.Any(

@@ -353,7 +353,7 @@ internal sealed partial class MainForm : CustomForm
         StoreAppData dlcStore = await SteamStore.QueryStoreAPI(dlcId, isDlc: true, attempts: 0, parentGameName, parentGameId);
         if (dlcStore?.Name is not null)
             return dlcStore.Name;
-        CmdAppData dlcCmd = await SteamCMD.GetAppInfo(dlcId);
+        CmdAppData dlcCmd = await SteamCMD.GetAppInfo(dlcId, isDlc: true);
         return dlcCmd?.Common?.Name ?? "Unknown";
     }
     private async Task GetApplicablePrograms(IProgress<int> progress, bool uninstallAll = false)
@@ -534,7 +534,7 @@ internal sealed partial class MainForm : CustomForm
                                 }
                                 else
                                 {
-                                    CmdAppData dlcCmdAppData = await SteamCMD.GetAppInfo(dlcAppId);
+                                    CmdAppData dlcCmdAppData = await SteamCMD.GetAppInfo(dlcAppId, isDlc: true);
                                     if (dlcCmdAppData is not null)
                                     {
                                         dlcName = dlcCmdAppData.Common?.Name;
@@ -1982,6 +1982,9 @@ internal sealed partial class MainForm : CustomForm
             "- Designed to work without a config file and automatically unlocks all DLCs for a game.\n" +
             "- Has an optional smoke.config.zon to override which DLCs are locked or unlocked.\n" +
             "- Can spoof Steam inventory items\n" +
+            "\n" +
+            "To switch a game's unlocker or update its DLL: check the game, set this toggle, then Generate and Install.\n" +
+            "A game's badge shows \"→ smoke\" or \"→ CreamAPI\" when it will switch, and \"(old)\" when its DLL is older than the one this version ships.\n" +
             "\n" +
             "If some games don't launch with smoke enabled, try toggling this setting to CreamAPI then Generate and Install again.",
             customFormText: "Use smoke");

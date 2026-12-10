@@ -110,7 +110,7 @@ namespace CreamInstaller.Forms
             // 
             // useSmokeApiLabel
             // 
-            useSmokeApiLabel.AutoSize = true;
+            useSmokeApiLabel.AutoSize = false; // fixed width: "smoke" and "CreamAPI" differ in width, so auto-sizing shifted the row on toggle
             useSmokeApiLabel.Location = new System.Drawing.Point(47, 2);
             useSmokeApiLabel.Margin = new Padding(3, 2, 0, 0);
             useSmokeApiLabel.Name = "useSmokeApiLabel";

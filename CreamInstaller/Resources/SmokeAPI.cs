@@ -348,6 +348,7 @@ internal static class SmokeAPI
                                                  "\".");
             ProgramData.Log.Info($"[SmokeAPI] Proxy install to directory: {directory} | Proxy: {selection.Proxy ?? Selection.DefaultProxy} | Game: {selection.Name} ({selection.Id}) | GenerateConfig: {generateConfig}", LogDestination.Unlocker);
             await Koaloader.Uninstall(directory, installForm);
+            DeleteCreamApiComponents(directory, installForm); // converting from CreamAPI: its config would otherwise outlive it
 
             string proxy = selection.Proxy ?? Selection.DefaultProxy;
             string path = directory + @"\" + proxy + ".dll";

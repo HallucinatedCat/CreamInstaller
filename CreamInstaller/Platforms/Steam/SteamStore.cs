@@ -13,7 +13,7 @@ namespace CreamInstaller.Platforms.Steam;
 internal static class SteamStore
 {
     private const int CooldownGame = 600;
-    private const int CooldownDlc = 1200;
+    private const int CooldownDlc = 86400; // a DLC's name, icon and parent rarely change; re-fetching them every scan hit rate limits
 
     private static string FormatErrorLog(int attempts, string appId, string gameName, bool isDlc, string reason, 
         string parentGameName = null, string parentGameAppId = null)

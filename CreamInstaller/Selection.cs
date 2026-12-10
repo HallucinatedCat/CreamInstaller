@@ -57,6 +57,7 @@ internal sealed class Selection : IEquatable<Selection>
     internal string SubIcon;
     internal string Website;
     internal InstalledUnlocker InstalledUnlocker;
+    internal bool UnlockerOutdated; // set with InstalledUnlocker by DetectInstalledUnlocker
     internal string ConfigDefaultAppStatus; // "unlocked", "locked", or "original" from existing SmokeAPI config (null if no config)
     internal bool SteamApiDllMissing;
 
@@ -574,6 +575,36 @@ internal sealed class Selection : IEquatable<Selection>
 
     internal InstalledUnlocker DetectInstalledUnlocker()
     {
+        InstalledUnlocker unlocker = DetectUnlocker();
+        UnlockerOutdated = unlocker is InstalledUnlocker.SmokeAPI or InstalledUnlocker.CreamAPI &&
+                           HasOutdatedSteamUnlockerDll(unlocker == InstalledUnlocker.SmokeAPI ? "SmokeAPI" : "CreamAPI");
+        return unlocker;
+    }
+
+    /// <summary>True when an installed CreamAPI/smoke DLL (direct or native proxy) differs from the one this build ships.</summary>
+    private bool HasOutdatedSteamUnlockerDll(string resourceFolder)
+    {
+        List<string> dlls = [];
+        foreach (string directory in DllDirectories)
+        {
+            directory.GetSmokeApiComponents(out string api32, out string api32_o, out string api64,
+                out string api64_o, out _, out _, out _, out _, out _);
+            if (api32_o.FileExists())
+                dlls.Add(api32);
+            if (api64_o.FileExists())
+                dlls.Add(api64);
+        }
+        foreach ((string directory, _) in ExecutableDirectories)
+            dlls.AddRange(directory.GetSmokeApiProxies().Where(proxy => proxy.FileExists() &&
+                (proxy.IsResourceFile(ResourceIdentifier.Steamworks32) ||
+                 proxy.IsResourceFile(ResourceIdentifier.Steamworks64))));
+        return dlls.Any(dll => dll.FileExists() &&
+                               !dll.IsEmbeddedResource(resourceFolder + ".steam_api.dll",
+                                   resourceFolder + ".steam_api64.dll"));
+    }
+
+    private InstalledUnlocker DetectUnlocker()
+    {
         foreach (string directory in DllDirectories)
         {
             if (Platform is Platform.Steam or Platform.Paradox)
@@ -601,8 +632,8 @@ internal sealed class Selection : IEquatable<Selection>
                     out string smokeApi64, out string api64_o, out _, out _, out _, out _, out _);
                 if (api32_o.FileExists() || api64_o.FileExists())
                 {
-                    if ((smokeApi32.FileExists() && smokeApi32.IsResourceFile(ResourceIdentifier.Steamworks32))
-                        || (smokeApi64.FileExists() && smokeApi64.IsResourceFile(ResourceIdentifier.Steamworks64)))
+                    // SmokeAPI's own hashes: the Steamworks lists are the CreamAPI+SmokeAPI union and would match CreamAPI too.
+                    if (smokeApi32.IsResourceFile(SmokeAPI.ResourceMD5s) || smokeApi64.IsResourceFile(SmokeAPI.ResourceMD5s))
                     {
                         ProgramData.Log.Info($"[Unlocker] SmokeAPI detected (via _o files) | Game: {Name} ({Id})", LogDestination.Unlocker);
                         return InstalledUnlocker.SmokeAPI;
@@ -667,9 +698,7 @@ internal sealed class Selection : IEquatable<Selection>
                     ProgramData.Log.Info($"[Unlocker] CreamAPI detected (proxy) | Game: {Name} ({Id})", LogDestination.Unlocker);
                     return InstalledUnlocker.CreamAPI;
                 }
-                if (directory.GetSmokeApiProxies().Any(proxy =>
-                        proxy.FileExists() && (proxy.IsResourceFile(ResourceIdentifier.Steamworks32) ||
-                                               proxy.IsResourceFile(ResourceIdentifier.Steamworks64))))
+                if (directory.GetSmokeApiProxies().Any(proxy => proxy.IsResourceFile(SmokeAPI.ResourceMD5s)))
                 {
                     ProgramData.Log.Info($"[Unlocker] SmokeAPI proxy DLL detected | Game: {Name} ({Id})", LogDestination.Unlocker);
                     return InstalledUnlocker.SmokeAPI;

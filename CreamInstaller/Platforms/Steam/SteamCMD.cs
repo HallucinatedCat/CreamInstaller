@@ -242,19 +242,29 @@ internal static partial class SteamCMD
             }
         });
 
-    internal static async Task<CmdAppData> GetAppInfo(string appId, string branch = "public", int buildId = 0)
+    internal static async Task<CmdAppData> GetAppInfo(string appId, string branch = "public", int buildId = 0,
+        bool isDlc = false)
     {
-        CmdAppData data = await QueryWebAPI(appId);
+        CmdAppData data = await QueryWebAPI(appId, isDlc);
         if (data is not null)
             return data;
 
+        // Each steamcmd.exe try is a process start plus an anonymous login; a DLC neither web API knows rarely
+        // resolves on a later try, and games with many such DLC made scans crawl at 10 tries each.
+        int maxAttempts = isDlc ? 2 : 10;
+        string failedMarker = $@"{AppInfoPath}\{appId}.cmdfailed";
+        if (isDlc && failedMarker.FileExists() &&
+            DateTime.UtcNow - File.GetLastWriteTimeUtc(failedMarker) < TimeSpan.FromSeconds(CooldownDlc))
+            return null;
         int attempts = 0;
         while (!Program.Canceled)
         {
             attempts++;
-            if (attempts > 10)
+            if (attempts > maxAttempts)
             {
-                ProgramData.Log.Info("[SteamCMD] Failed to query SteamCMD after 10 tries: " + appId + " (" + branch + ")", LogDestination.Steam);
+                ProgramData.Log.Info($"[SteamCMD] Failed to query SteamCMD after {maxAttempts} tries: " + appId + " (" + branch + ")", LogDestination.Steam);
+                if (isDlc)
+                    failedMarker.WriteFile("");
                 break;
             }
 

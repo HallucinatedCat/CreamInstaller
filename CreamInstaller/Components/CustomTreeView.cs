@@ -287,7 +287,17 @@ internal sealed class CustomTreeView : TreeView
                 // Unlocker badge
                 if (selection.InstalledUnlocker != InstalledUnlocker.None)
                 {
-                    string badgeText = selection.InstalledUnlocker.ToString();
+                    // smoke keeps SmokeAPI's enum slot (installed.json stores it by name); an outdated DLL there is SmokeAPI v4 or older.
+                    // shortcut: once a newer smoke ships, installs of this smoke read "SmokeAPI (old)"; name them from smoke.config.zon then.
+                    string badgeText = selection.InstalledUnlocker == InstalledUnlocker.SmokeAPI && !selection.UnlockerOutdated
+                        ? "smoke"
+                        : selection.InstalledUnlocker.ToString();
+                    if (selection.UnlockerOutdated)
+                        badgeText += " (old)";
+                    // A checked game gets the toggle's unlocker on the next Generate and Install.
+                    if (selection.Enabled && selection.InstalledUnlocker is InstalledUnlocker.SmokeAPI or InstalledUnlocker.CreamAPI &&
+                        (selection.InstalledUnlocker == InstalledUnlocker.SmokeAPI) != Program.UseSmokeAPI)
+                        badgeText += Program.UseSmokeAPI ? " → smoke" : " → CreamAPI";
                     size = TextRenderer.MeasureText(graphics, badgeText, font, Size.Empty, TextFormatFlags.NoPadding);
                     const int badgePadding = 3;
                     Rectangle badgeBounds = new(bounds.X + bounds.Width + 2, bounds.Y + 1, size.Width + badgePadding * 2, bounds.Height - 2);

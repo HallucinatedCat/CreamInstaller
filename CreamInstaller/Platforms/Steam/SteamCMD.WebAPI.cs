@@ -10,7 +10,7 @@ namespace CreamInstaller.Platforms.Steam;
 internal static partial class SteamCMD
 {
     private const int CooldownGame = 600;
-    private const int CooldownDlc = 1200;
+    private const int CooldownDlc = 86400; // a DLC's name, icon and parent rarely change; re-fetching them every scan hit rate limits
     private const int WebApiConcurrency = 12;
     private static readonly SemaphoreSlim WebApiGate = new(WebApiConcurrency, WebApiConcurrency);
 
