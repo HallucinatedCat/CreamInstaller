@@ -86,8 +86,6 @@
         <None Remove="Resources\Koaloader\xinput9_1_0-64\xinput9_1_0.dll" />
         <None Remove="Resources\ScreamAPI\EOSSDK-Win32-Shipping.dll" />
         <None Remove="Resources\ScreamAPI\EOSSDK-Win64-Shipping.dll" />
-        <None Remove="Resources\SmokeAPI\steam_api.dll" />
-        <None Remove="Resources\SmokeAPI\steam_api64.dll" />
         <None Remove="Resources\UplayR1\uplay_r1_loader.dll" />
         <None Remove="Resources\UplayR1\uplay_r1_loader64.dll" />
         <None Remove="Resources\UplayR2\upc_r2_loader.dll" />
@@ -143,8 +141,8 @@
         <EmbeddedResource Include="Resources\Koaloader\xinput9_1_0-64\xinput9_1_0.dll" />
         <EmbeddedResource Include="Resources\ScreamAPI\EOSSDK-Win32-Shipping.dll" />
         <EmbeddedResource Include="Resources\ScreamAPI\EOSSDK-Win64-Shipping.dll" />
-        <EmbeddedResource Include="Resources\SmokeAPI\steam_api.dll" />
-        <EmbeddedResource Include="Resources\SmokeAPI\steam_api64.dll" />
+        <!-- smoke itself is not embedded: the app downloads the release this file pins (Resources/Smoke.cs). -->
+        <EmbeddedResource Include="Resources\smoke.pin.json" />
         <EmbeddedResource Include="Resources\UplayR1\uplay_r1_loader.dll" />
         <EmbeddedResource Include="Resources\UplayR1\uplay_r1_loader64.dll" />
         <EmbeddedResource Include="Resources\UplayR2\upc_r2_loader.dll" />

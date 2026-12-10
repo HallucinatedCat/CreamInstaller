@@ -2,19 +2,14 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using CreamInstaller.Utility;
 
 namespace CreamInstaller.Components;
 
 internal sealed class ToggleSwitch : Control
 {
     private bool _checked;
-    private const int TrackPadding = 1;
-    private const int ThumbDiameter = 18;
-    private static readonly Color DarkOffTrack = ColorTranslator.FromHtml("#3A3A3D");
-    private static readonly Color DarkOnTrack = ColorTranslator.FromHtml("#0E639C");
-    private static readonly Color LightOffTrack = ColorTranslator.FromHtml("#CCCCCC");
-    private static readonly Color LightOnTrack = SystemColors.Highlight;
-    private static readonly Color ThumbColor = Color.White;
+    private const int TrackPadding = 2; // leaves exactly the room the focus ring needs
 
     public ToggleSwitch()
     {
@@ -58,44 +53,46 @@ internal sealed class ToggleSwitch : Control
         base.OnKeyDown(e);
     }
 
+    protected override void OnGotFocus(EventArgs e)
+    {
+        Invalidate();
+        base.OnGotFocus(e);
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        Invalidate();
+        base.OnLostFocus(e);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        using (SolidBrush back = new(Parent?.BackColor ?? ThemeManager.CanvasColor))
+            g.FillRectangle(back, ClientRectangle);
 
-        bool isDarkMode = Program.DarkModeEnabled;
+        // On: an ember track with a dark thumb. Off: an outlined track with a dim thumb.
+        Rectangle trackRect = new(TrackPadding, TrackPadding, Width - TrackPadding * 2 - 1, Height - TrackPadding * 2 - 1);
+        using GraphicsPath trackPath = CreateRoundedRect(trackRect, trackRect.Height / 2);
+        using (SolidBrush track = new(_checked ? ThemeManager.EmberColor : ThemeManager.RaisedColor))
+            g.FillPath(track, trackPath);
+        using (Pen outline = new(_checked ? ThemeManager.EmberColor : ThemeManager.ControlBorderColor))
+            g.DrawPath(outline, trackPath);
 
-        int trackHeight = Height - (TrackPadding * 2);
-        int trackWidth = Width - (TrackPadding * 2);
+        int thumb = trackRect.Height - 6;
+        int thumbX = _checked ? trackRect.Right - 3 - thumb : trackRect.Left + 3;
+        int thumbY = trackRect.Top + 3;
+        using (SolidBrush thumbBrush = new(_checked ? ThemeManager.OnEmberColor : ThemeManager.TextDimColor))
+            g.FillEllipse(thumbBrush, thumbX, thumbY, thumb, thumb);
 
-        // Draw track (rounded)
-        Color trackColor = _checked
-            ? (isDarkMode ? DarkOnTrack : LightOnTrack)
-            : (isDarkMode ? DarkOffTrack : LightOffTrack);
-
-        int cornerRadius = trackHeight / 2;
-        Rectangle trackRect = new(TrackPadding, TrackPadding, trackWidth, trackHeight);
-        using GraphicsPath trackPath = CreateRoundedRect(trackRect, cornerRadius);
-        using SolidBrush trackBrush = new(trackColor);
-        g.FillPath(trackBrush, trackPath);
-
-        // Draw track border
-        using Pen trackPen = new(isDarkMode ? ColorTranslator.FromHtml("#555555") : ColorTranslator.FromHtml("#A0A0A0"), 1);
-        g.DrawPath(trackPen, trackPath);
-
-        // Draw thumb
-        int thumbX = _checked
-            ? Width - TrackPadding - ThumbDiameter
-            : TrackPadding;
-        int thumbY = (Height - ThumbDiameter) / 2;
-
-        using SolidBrush thumbBrush = new(ThumbColor);
-        g.FillEllipse(thumbBrush, thumbX, thumbY, ThumbDiameter, ThumbDiameter);
-
-        // Draw thumb shadow
-        using Pen thumbShadowPen = new(Color.FromArgb(60, 0, 0, 0), 1);
-        g.DrawEllipse(thumbShadowPen, thumbX, thumbY, ThumbDiameter, ThumbDiameter);
+        if (Focused && ShowFocusCues)
+        {
+            using GraphicsPath ring = CreateRoundedRect(Rectangle.Inflate(trackRect, 2, 2), trackRect.Height / 2 + 2);
+            using Pen focus = new(ThemeManager.TextDimColor, 1);
+            g.DrawPath(focus, ring);
+        }
     }
 
     private static GraphicsPath CreateRoundedRect(Rectangle rect, int radius)

@@ -30,7 +30,12 @@ internal sealed class CustomTreeView : TreeView
 
     private ToolStripDropDown comboBoxDropDown;
     private Font comboBoxFont;
+    private Font monoFont;
+    private Font badgeFont;
     private Form form;
+
+    private const TextFormatFlags CellFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix
+        | TextFormatFlags.SingleLine | TextFormatFlags.NoClipping;
 
     internal CustomTreeView()
     {
@@ -39,7 +44,11 @@ internal sealed class CustomTreeView : TreeView
         Invalidated += OnInvalidated;
         DrawNode += DrawTreeNode;
         Disposed += OnDisposed;
+        SetStyle(ControlStyles.ResizeRedraw, true); // keeps the centered empty-state text centered
     }
+
+    /// <summary>Shown centered while the list is enabled and has no rows.</summary>
+    internal string EmptyText { get; set; }
 
     protected override void WndProc(ref Message m)
     {
@@ -48,6 +57,13 @@ internal sealed class CustomTreeView : TreeView
         else
             base.WndProc(ref m);
         form = FindForm();
+        if (m.Msg == 0x000F && Enabled && Nodes.Count == 0 && !string.IsNullOrEmpty(EmptyText))
+        {
+            using Graphics graphics = CreateGraphics();
+            TextRenderer.DrawText(graphics, EmptyText, Font, ClientRectangle, ThemeManager.TextDimColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak
+                | TextFormatFlags.NoPrefix);
+        }
     }
 
     private void OnDisposed(object sender, EventArgs e)
@@ -58,8 +74,21 @@ internal sealed class CustomTreeView : TreeView
         selectionBrush = null;
         comboBoxFont?.Dispose();
         comboBoxFont = null;
+        monoFont?.Dispose();
+        monoFont = null;
+        badgeFont?.Dispose();
+        badgeFont = null;
         comboBoxDropDown?.Dispose();
         comboBoxDropDown = null;
+    }
+
+    // Draws a short status note ("old", "→ smoke") after the badge and returns its right edge.
+    private static int DrawNote(Graphics graphics, string text, int x, Rectangle row, Color color, Font font)
+    {
+        Size size = TextRenderer.MeasureText(graphics, text, font, Size.Empty, TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(graphics, text, font, new Rectangle(x, row.Y, size.Width, row.Height), color,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        return x + size.Width;
     }
 
     private void OnInvalidated(object sender, EventArgs e)
@@ -86,7 +115,6 @@ internal sealed class CustomTreeView : TreeView
             return;
         }
 
-        bool dark = Program.DarkModeEnabled;
         bool highlighted = (e.State & TreeNodeStates.Selected) == TreeNodeStates.Selected && Focused;
         Graphics graphics = e.Graphics;
 
@@ -112,87 +140,36 @@ internal sealed class CustomTreeView : TreeView
 
         Form form = FindForm();
 
-        if (dark && CheckBoxes)
+        if (CheckBoxes)
         {
-            // In dark mode we take full ownership of the row so the system never
-            // gets a chance to paint a light-background checkbox.
+            // Rows are owner-drawn in both themes, so they share the palette's checkboxes, chevrons and selection.
             e.DrawDefault = false;
 
-            // Row background
             Rectangle rowRect = new(0, node.Bounds.Top, ClientSize.Width, node.Bounds.Height);
             graphics.FillRectangle(highlighted ? selectionBrush : backBrush, rowRect);
+            if (highlighted)
+                using (SolidBrush marker = new(ThemeManager.EmberColor))
+                    graphics.FillRectangle(marker, 0, rowRect.Top, 3, rowRect.Height);
 
-            // Node text
             Font nodeFont = node.NodeFont ?? Font;
-            Color textColor = Enabled ? ForeColor : SystemColors.GrayText;
-            TextRenderer.DrawText(graphics, node.Text, nodeFont,
-                new Point(node.Bounds.Left, node.Bounds.Top + 1), textColor, TextFormatFlags.Default);
+            TextRenderer.DrawText(graphics, node.Text, nodeFont, node.Bounds,
+                Enabled ? ForeColor : ThemeManager.TextFaintColor, CellFlags);
 
-            // Checkbox glyph – pure GDI so it matches the dark-themed CheckBox controls
-            CheckBoxState cbState = node.Checked
-                ? (Enabled ? CheckBoxState.CheckedNormal : CheckBoxState.CheckedDisabled)
-                : (Enabled ? CheckBoxState.UncheckedNormal : CheckBoxState.UncheckedDisabled);
-            Size cbSize = CheckBoxRenderer.GetGlyphSize(graphics, cbState);
-            int cbX = node.Bounds.Left - cbSize.Width - 2;
-            int cbY = node.Bounds.Top + node.Bounds.Height / 2 - cbSize.Height / 2;
-            ThemeManager.DrawDarkCheckBox(graphics, new Point(cbX, cbY), cbSize, node.Checked, Enabled);
+            Size cbSize = CheckBoxRenderer.GetGlyphSize(graphics, CheckBoxState.UncheckedNormal);
+            ThemeManager.DrawCheckBox(graphics, new Point(node.Bounds.Left - cbSize.Width - 2,
+                node.Bounds.Top + node.Bounds.Height / 2 - cbSize.Height / 2), cbSize, node.Checked, Enabled);
 
-            // Expander glyph (expand/collapse) – the system skips this when DrawDefault=false
+            // Expand/collapse chevron: the system skips its glyph when DrawDefault is false
             if (node.Nodes.Count > 0)
             {
-                int indent = Indent;
-                int level = node.Level;
-                int glyphSize = 13;
-                int glyphX = level * indent + (indent - glyphSize) / 2 + (ShowRootLines ? 0 : -indent);
-                int glyphY = node.Bounds.Top + node.Bounds.Height / 2 - glyphSize / 2;
-                Rectangle glyphRect = new(glyphX, glyphY, glyphSize, glyphSize);
-                Color glyphBorder = Color.FromArgb(0x6B, 0x6B, 0x6B);
-                Color glyphBack = Color.FromArgb(0x2D, 0x2D, 0x2D);
-                Color glyphFore = Color.FromArgb(0xD4, 0xD4, 0xD4);
-                using (SolidBrush backFill = new(glyphBack))
-                    graphics.FillRectangle(backFill, glyphRect);
-                using (Pen borderPen = new(glyphBorder))
-                    graphics.DrawRectangle(borderPen, glyphRect);
-                int mid = glyphY + glyphSize / 2;
-                int left = glyphX + 3;
-                int right = glyphX + glyphSize - 3;
-                using (Pen linePen = new(glyphFore))
-                {
-                    graphics.DrawLine(linePen, left, mid, right, mid); // horizontal minus
-                    if (!node.IsExpanded)
-                        graphics.DrawLine(linePen, glyphX + glyphSize / 2, glyphY + 3, glyphX + glyphSize / 2, glyphY + glyphSize - 3); // vertical plus
-                }
+                const int glyphSize = 13;
+                int glyphX = node.Level * Indent + (Indent - glyphSize) / 2 + (ShowRootLines ? 0 : -Indent);
+                ThemeManager.DrawChevron(graphics, new Rectangle(glyphX,
+                    node.Bounds.Top + node.Bounds.Height / 2 - glyphSize / 2, glyphSize, glyphSize), node.IsExpanded);
             }
         }
         else
-        {
-            if (highlighted && CheckBoxes)
-            {
-                // In light mode, take ownership of the row when selected so the
-                // highlight fills the full width (same approach as dark mode).
-                e.DrawDefault = false;
-
-                Rectangle rowRect = new(0, node.Bounds.Top, ClientSize.Width, node.Bounds.Height);
-                graphics.FillRectangle(selectionBrush, rowRect);
-
-                Font nodeFont = node.NodeFont ?? Font;
-                Color textColor = Enabled ? ForeColor : SystemColors.GrayText;
-                TextRenderer.DrawText(graphics, node.Text, nodeFont,
-                    new Point(node.Bounds.Left, node.Bounds.Top + 1), textColor, TextFormatFlags.Default);
-
-                CheckBoxState cbState = node.Checked
-                    ? (Enabled ? CheckBoxState.CheckedNormal : CheckBoxState.CheckedDisabled)
-                    : (Enabled ? CheckBoxState.UncheckedNormal : CheckBoxState.UncheckedDisabled);
-                Size cbSize = CheckBoxRenderer.GetGlyphSize(graphics, cbState);
-                Point cbPoint = new(node.Bounds.Left - cbSize.Width - 2,
-                    node.Bounds.Top + node.Bounds.Height / 2 - cbSize.Height / 2);
-                CheckBoxRenderer.DrawCheckBox(graphics, cbPoint, cbState);
-            }
-            else
-            {
-                e.DrawDefault = true;
-            }
-        }
+            e.DrawDefault = true;
 
         Font font = node.NodeFont ?? Font;
         Brush brush = highlighted ? (Brush)selectionBrush : backBrush;
@@ -208,11 +185,9 @@ internal sealed class CustomTreeView : TreeView
         if (string.IsNullOrWhiteSpace(id) || platform is Platform.None && dlcType is DLCType.None)
             return;
 
-        Color color = highlighted
-            ? ThemeManager.CustomTreeViewHighlightPlatformColor
-            : Enabled
-                ? ThemeManager.CustomTreeViewPlatformColor
-                : ThemeManager.CustomTreeViewDisabledPlatformColor;
+        Color color = Enabled
+            ? ThemeManager.CustomTreeViewPlatformColor
+            : ThemeManager.CustomTreeViewDisabledPlatformColor;
         string text;
         if (dlcType is not DLCType.None)
         {
@@ -234,25 +209,21 @@ internal sealed class CustomTreeView : TreeView
         bounds = bounds with { X = bounds.X + bounds.Width, Width = size.Width };
         selectionBounds = new(selectionBounds.Location, selectionBounds.Size + bounds.Size with { Height = 0 });
         graphics.FillRectangle(brush, bounds);
-        Point point = new(bounds.Location.X - 1, bounds.Location.Y + 1);
-        TextRenderer.DrawText(graphics, text, font, point, color, TextFormatFlags.Default);
+        TextRenderer.DrawText(graphics, text, font, bounds with { X = bounds.X - 1 }, color, CellFlags);
 
         if (platform is not Platform.Paradox)
         {
-            color = highlighted
-                ? ThemeManager.CustomTreeViewHighlightIdColor
-                : Enabled
-                    ? ThemeManager.CustomTreeViewIdColor
-                    : ThemeManager.CustomTreeViewDisabledIdColor;
+            // App IDs in a monospace face, so they read as identifiers and line up digit for digit
+            color = Enabled ? ThemeManager.CustomTreeViewIdColor : ThemeManager.CustomTreeViewDisabledIdColor;
+            monoFont ??= ThemeManager.CreateMonoFont(font);
             text = id;
-            size = TextRenderer.MeasureText(graphics, text, font);
+            size = TextRenderer.MeasureText(graphics, text, monoFont);
             const int left = -4;
             bounds = bounds with { X = bounds.X + bounds.Width + left, Width = size.Width };
             selectionBounds = new(selectionBounds.Location,
                 selectionBounds.Size + new Size(bounds.Size.Width + left, 0));
             graphics.FillRectangle(brush, bounds);
-            point = new(bounds.Location.X - 1, bounds.Location.Y + 1);
-            TextRenderer.DrawText(graphics, text, font, point, color, TextFormatFlags.Default);
+            TextRenderer.DrawText(graphics, text, monoFont, bounds with { X = bounds.X - 1 }, color, CellFlags);
         }
 
         // Draw "NEW" tag after the AppID for newly discovered DLCs
@@ -267,8 +238,8 @@ internal sealed class CustomTreeView : TreeView
                 selectionBounds = new(selectionBounds.Location,
                     selectionBounds.Size + new Size(bounds.Size.Width + 1, 0));
                 graphics.FillRectangle(brush, bounds);
-                point = new(bounds.Location.X - 1, bounds.Location.Y + 1);
-                TextRenderer.DrawText(graphics, newTag, font, point, Color.Orange, TextFormatFlags.Default);
+                TextRenderer.DrawText(graphics, newTag, font, bounds with { X = bounds.X - 1 },
+                    ThemeManager.EmberTextColor, CellFlags);
             }
         }
 
@@ -287,73 +258,23 @@ internal sealed class CustomTreeView : TreeView
                 // Unlocker badge
                 if (selection.InstalledUnlocker != InstalledUnlocker.None)
                 {
-                    // smoke keeps SmokeAPI's enum slot (installed.json stores it by name); an outdated DLL there is SmokeAPI v4 or older.
-                    // shortcut: once a newer smoke ships, installs of this smoke read "SmokeAPI (old)"; name them from smoke.config.zon then.
-                    string badgeText = selection.InstalledUnlocker == InstalledUnlocker.SmokeAPI && !selection.UnlockerOutdated
-                        ? "smoke"
-                        : selection.InstalledUnlocker.ToString();
+                    // The installed unlocker as a stamp in its own ink, then plain-text notes: "old" when its DLL is
+                    // older than the one this build installs, and "-> X" when a checked game will switch on the next
+                    // Generate and Install.
+                    int start = bounds.X + bounds.Width;
+                    badgeFont ??= ThemeManager.CreateSemiboldFont(font);
+                    Rectangle stamp = ThemeManager.DrawBadge(graphics, new Point(start + 4, bounds.Y + 2),
+                        bounds.Height - 4, selection.InstalledUnlockerName, badgeFont,
+                        ThemeManager.BadgeColor(selection.InstalledUnlocker));
+                    int end = stamp.Right;
                     if (selection.UnlockerOutdated)
-                        badgeText += " (old)";
-                    // A checked game gets the toggle's unlocker on the next Generate and Install.
+                        end = DrawNote(graphics, "old", end + 5, bounds, ThemeManager.AmberColor, font);
                     if (selection.Enabled && selection.InstalledUnlocker is InstalledUnlocker.SmokeAPI or InstalledUnlocker.CreamAPI &&
                         (selection.InstalledUnlocker == InstalledUnlocker.SmokeAPI) != Program.UseSmokeAPI)
-                        badgeText += Program.UseSmokeAPI ? " → smoke" : " → CreamAPI";
-                    size = TextRenderer.MeasureText(graphics, badgeText, font, Size.Empty, TextFormatFlags.NoPadding);
-                    const int badgePadding = 3;
-                    Rectangle badgeBounds = new(bounds.X + bounds.Width + 2, bounds.Y + 1, size.Width + badgePadding * 2, bounds.Height - 2);
-                    selectionBounds = new(selectionBounds.Location, selectionBounds.Size + new Size(badgeBounds.Width + 2, 0));
-
-                    // Get theme-appropriate colors for each unlocker from ThemeManager
-                    Color badgeBack, badgeBorder;
-                    switch (selection.InstalledUnlocker)
-                    {
-                        case InstalledUnlocker.SmokeAPI:
-                            badgeBack = highlighted 
-                                ? ThemeManager.SmokeAPIBadgeBackgroundHighlightColor 
-                                : ThemeManager.SmokeAPIBadgeBackgroundColor;
-                            badgeBorder = ThemeManager.SmokeAPIBadgeBorderColor;
-                            break;
-                        case InstalledUnlocker.CreamAPI:
-                            badgeBack = highlighted 
-                                ? ThemeManager.CreamAPIBadgeBackgroundHighlightColor 
-                                : ThemeManager.CreamAPIBadgeBackgroundColor;
-                            badgeBorder = ThemeManager.CreamAPIBadgeBorderColor;
-                            break;
-                        case InstalledUnlocker.ScreamAPI:
-                            badgeBack = highlighted 
-                                ? ThemeManager.ScreamAPIBadgeBackgroundHighlightColor 
-                                : ThemeManager.ScreamAPIBadgeBackgroundColor;
-                            badgeBorder = ThemeManager.ScreamAPIBadgeBorderColor;
-                            break;
-                        case InstalledUnlocker.Koaloader:
-                            badgeBack = highlighted 
-                                ? ThemeManager.KoaloaderBadgeBackgroundHighlightColor 
-                                : ThemeManager.KoaloaderBadgeBackgroundColor;
-                            badgeBorder = ThemeManager.KoaloaderBadgeBorderColor;
-                            break;
-                        case InstalledUnlocker.UplayR1:
-                        case InstalledUnlocker.UplayR2:
-                            badgeBack = highlighted 
-                                ? ThemeManager.UplayBadgeBackgroundHighlightColor 
-                                : ThemeManager.UplayBadgeBackgroundColor;
-                            badgeBorder = ThemeManager.UplayBadgeBorderColor;
-                            break;
-                        default:
-                            badgeBack = highlighted 
-                                ? ThemeManager.DefaultBadgeBackgroundHighlightColor 
-                                : ThemeManager.DefaultBadgeBackgroundColor;
-                            badgeBorder = ThemeManager.DefaultBadgeBorderColor;
-                            break;
-                    }
-
-                    using (SolidBrush badgeBrush = new(badgeBack))
-                        graphics.FillRectangle(badgeBrush, badgeBounds);
-                    using (Pen badgePen = new(badgeBorder))
-                        graphics.DrawRectangle(badgePen, badgeBounds);
-                    TextRenderer.DrawText(graphics, badgeText, font,
-                        new Point(badgeBounds.X + badgePadding, badgeBounds.Y + 1),
-                        Color.White, TextFormatFlags.NoPadding);
-                    bounds = bounds with { X = badgeBounds.X, Width = badgeBounds.Width + 2 };
+                        end = DrawNote(graphics, Program.UseSmokeAPI ? "→ smoke" : "→ CreamAPI", end + 5, bounds,
+                            ThemeManager.EmberTextColor, font);
+                    selectionBounds = new(selectionBounds.Location, selectionBounds.Size + new Size(end - start + 2, 0));
+                    bounds = bounds with { X = start, Width = end - start + 2 };
                 }
 
                 // Show Extra Protection checkbox for CreamAPI:
@@ -374,11 +295,8 @@ internal sealed class CustomTreeView : TreeView
                     selectionBounds = new(selectionBounds.Location, selectionBounds.Size + bounds.Size with { Height = 0 });
                     Rectangle extraProtCheckBoxBounds = bounds;
                     graphics.FillRectangle(brush, bounds);
-                    point = new(bounds.Left, bounds.Top + bounds.Height / 2 - size.Height / 2 - 1);
-                    if (dark)
-                        ThemeManager.DrawDarkCheckBox(graphics, point, size, selection.UseExtraProtection, Enabled);
-                    else
-                        CheckBoxRenderer.DrawCheckBox(graphics, point, extraProtState);
+                    Point point = new(bounds.Left, bounds.Top + bounds.Height / 2 - size.Height / 2);
+                    ThemeManager.DrawCheckBox(graphics, point, size, selection.UseExtraProtection, Enabled);
 
                     text = ExtraProtectionToggleString;
                     size = TextRenderer.MeasureText(graphics, text, font);
@@ -387,10 +305,9 @@ internal sealed class CustomTreeView : TreeView
                     selectionBounds = new(selectionBounds.Location, selectionBounds.Size + bounds.Size with { Height = 0 });
                     extraProtCheckBoxBounds = new(extraProtCheckBoxBounds.Location, extraProtCheckBoxBounds.Size + bounds.Size with { Height = 0 });
                     graphics.FillRectangle(brush, bounds);
-                    point = new(bounds.Location.X - 1 + leftEP, bounds.Location.Y + 1);
-                    TextRenderer.DrawText(graphics, text, font, point,
+                    TextRenderer.DrawText(graphics, text, font, bounds with { X = bounds.X - 1 + leftEP },
                         Enabled ? ThemeManager.CustomTreeViewProxyColor : ThemeManager.CustomTreeViewDisabledProxyColor,
-                        TextFormatFlags.Default);
+                        CellFlags);
 
                     extraProtectionCheckBoxBounds[selection] = RectangleToClient(extraProtCheckBoxBounds);
 
@@ -408,11 +325,8 @@ internal sealed class CustomTreeView : TreeView
                 selectionBounds = new(selectionBounds.Location, selectionBounds.Size + bounds.Size with { Height = 0 });
                 Rectangle checkBoxBounds = bounds;
                 graphics.FillRectangle(brush, bounds);
-                point = new(bounds.Left, bounds.Top + bounds.Height / 2 - size.Height / 2 - 1);
-                if (dark)
-                    ThemeManager.DrawDarkCheckBox(graphics, point, size, selection.UseProxy, Enabled);
-                else
-                    CheckBoxRenderer.DrawCheckBox(graphics, point, proxyState);
+                ThemeManager.DrawCheckBox(graphics, new Point(bounds.Left, bounds.Top + bounds.Height / 2 - size.Height / 2),
+                    size, selection.UseProxy, Enabled);
 
                 text = ProxyToggleString;
                 size = TextRenderer.MeasureText(graphics, text, font);
@@ -421,22 +335,16 @@ internal sealed class CustomTreeView : TreeView
                 selectionBounds = new(selectionBounds.Location, selectionBounds.Size + bounds.Size with { Height = 0 });
                 checkBoxBounds = new(checkBoxBounds.Location, checkBoxBounds.Size + bounds.Size with { Height = 0 });
                 graphics.FillRectangle(brush, bounds);
-                point = new(bounds.Location.X - 1 + left, bounds.Location.Y + 1);
-                TextRenderer.DrawText(graphics, text, font, point,
+                TextRenderer.DrawText(graphics, text, font, bounds with { X = bounds.X - 1 + left },
                     Enabled ? ThemeManager.CustomTreeViewProxyColor : ThemeManager.CustomTreeViewDisabledProxyColor,
-                    TextFormatFlags.Default);
+                    CellFlags);
 
                 this.checkBoxBounds[selection] = RectangleToClient(checkBoxBounds);
 
                 if (selection.UseProxy)
                 {
-                    comboBoxFont ??= new(font.FontFamily, 6, font.Style, font.Unit, font.GdiCharSet,
-                        font.GdiVerticalFont);
-
-                    bool darkMode = Program.DarkModeEnabled;
-                    Color comboBackColor = ThemeManager.CustomTreeViewComboBackColor;
-                    Color comboBorderColor = ThemeManager.CustomTreeViewComboBorderColor;
-                    Color comboTextColor = ThemeManager.CustomTreeViewComboTextColor;
+                    // Same size as the row text: the old 6 pt picker was too small to read.
+                    comboBoxFont ??= new Font(font, FontStyle.Regular);
 
                     text = selection.GetSelectedProxyOption().DisplayName;
                     size = TextRenderer.MeasureText(graphics, text, comboBoxFont) + new Size(6, 0);

@@ -5,14 +5,15 @@ namespace CreamInstaller.Utility;
 
 internal static class LogTextBox
 {
-    internal static readonly Color Background = Color.DarkSlateGray;
-    internal static readonly Color Operation = Color.LightGray;
-    internal static readonly Color Action = Color.LightBlue;
-    internal static readonly Color Success = Color.LightGreen;
-    internal static readonly Color Cleanup = Color.YellowGreen;
-    internal static readonly Color Failure = Color.IndianRed;
-    internal static readonly Color Warning = Color.Yellow;
-    internal static readonly Color Error = Color.DarkOrange;
+    // From the palette: the log sits on the theme's surface, and fixed light colors vanished on the light theme.
+    internal static Color Background => ThemeManager.SurfaceColor;
+    internal static Color Operation => ThemeManager.TextDimColor;
+    internal static Color Action => ThemeManager.TextColor;
+    internal static Color Success => ThemeManager.SageColor;
+    internal static Color Cleanup => ThemeManager.BrassColor;
+    internal static Color Failure => ThemeManager.DangerColor;
+    internal static Color Warning => ThemeManager.AmberColor;
+    internal static Color Error => ThemeManager.DangerColor;
 
     internal static void AppendText(this RichTextBox textBox, string text, Color color, bool scroll = false)
     {

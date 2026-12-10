@@ -20,19 +20,7 @@ internal class RoundedButton : Button
         Disabled
     }
 
-    private static readonly Color DarkBack = Color.FromArgb(37, 37, 37);
-    private static readonly Color DarkBackHover = Color.FromArgb(46, 46, 46);
-    private static readonly Color DarkBackPressed = Color.FromArgb(31, 31, 31);
-    private static readonly Color DarkBorder = Color.FromArgb(63, 63, 70);
-    private static readonly Color DarkBorderHover = Color.FromArgb(74, 74, 82);
-    private static readonly Color DarkFore = Color.FromArgb(212, 212, 212);
-    private static readonly Color DarkForeHover = Color.FromArgb(230, 230, 230);
-    private static readonly Color DarkForeDisabled = Color.FromArgb(110, 118, 129);
-
-    private static readonly Color LightBackHover = Color.FromArgb(229, 241, 251);
-    private static readonly Color LightBackPressed = Color.FromArgb(204, 228, 247);
-    private static readonly Color LightBorderHover = Color.FromArgb(126, 180, 234);
-    private static readonly Color LightBorderPressed = Color.FromArgb(86, 151, 206);
+    private const int Radius = 4;
 
     private bool hovered;
     private bool pressed;
@@ -56,32 +44,16 @@ internal class RoundedButton : Button
                 : VisualState.Normal;
 
     /// <summary>
-    /// Colors for the button in the given state. Top and bottom are equal for a flat
-    /// fill; <see cref="PrimaryButton"/> overrides this with an accent gradient.
+    /// Fill, border and text colors for the button in the given state; <see cref="PrimaryButton"/> overrides
+    /// this with ember. Hover strengthens the border; pressed sinks the fill to the canvas.
     /// </summary>
-    protected virtual (Color top, Color bottom, Color border, Color text) GetPalette(VisualState state)
+    protected virtual (Color fill, Color border, Color text) GetPalette(VisualState state) => state switch
     {
-        if (!ThemeManager.IsDark)
-            return state switch
-            {
-                VisualState.Disabled => (SystemColors.Control, SystemColors.Control,
-                    SystemColors.ControlDark, SystemColors.GrayText),
-                VisualState.Pressed => (LightBackPressed, LightBackPressed,
-                    LightBorderPressed, SystemColors.ControlText),
-                VisualState.Hover => (LightBackHover, LightBackHover,
-                    LightBorderHover, SystemColors.ControlText),
-                _ => (SystemColors.Control, SystemColors.Control,
-                    SystemColors.ControlDark, SystemColors.ControlText)
-            };
-
-        return state switch
-        {
-            VisualState.Disabled => (DarkBack, DarkBack, DarkBorder, DarkForeDisabled),
-            VisualState.Pressed => (DarkBackPressed, DarkBackPressed, DarkBorder, DarkFore),
-            VisualState.Hover => (DarkBackHover, DarkBackHover, DarkBorderHover, DarkForeHover),
-            _ => (DarkBack, DarkBack, DarkBorder, DarkFore)
-        };
-    }
+        VisualState.Disabled => (ThemeManager.SurfaceColor, ThemeManager.LineColor, ThemeManager.TextFaintColor),
+        VisualState.Pressed => (ThemeManager.CanvasColor, ThemeManager.ControlBorderColor, ThemeManager.TextColor),
+        VisualState.Hover => (ThemeManager.RaisedColor, ThemeManager.TextDimColor, ThemeManager.TextColor),
+        _ => (ThemeManager.RaisedColor, ThemeManager.ControlBorderColor, ThemeManager.TextColor)
+    };
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
@@ -97,22 +69,11 @@ internal class RoundedButton : Button
             graphics.FillRectangle(background, ClientRectangle);
 
         Rectangle bounds = new(0, 0, Width - 1, Height - 1);
-        int radius = Math.Max(3, Height / 6);
-        using GraphicsPath path = RoundedRectangle(bounds, radius);
+        using GraphicsPath path = RoundedRectangle(bounds, Radius);
 
-        (Color top, Color bottom, Color border, Color text) = GetPalette(State);
-
-        if (top == bottom)
-        {
-            using SolidBrush fill = new(top);
-            graphics.FillPath(fill, path);
-        }
-        else
-        {
-            using LinearGradientBrush fill = new(bounds, top, bottom, LinearGradientMode.Vertical);
-            graphics.FillPath(fill, path);
-        }
-
+        (Color fill, Color border, Color text) = GetPalette(State);
+        using (SolidBrush brush = new(fill))
+            graphics.FillPath(brush, path);
         using (Pen pen = new(border))
             graphics.DrawPath(pen, path);
 
@@ -120,8 +81,13 @@ internal class RoundedButton : Button
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
             | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
+        // Keyboard focus: an ember ring just inside the edge, instead of a dotted rectangle
         if (Focused && ShowFocusCues)
-            ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(bounds, -3, -3), text, top);
+        {
+            using GraphicsPath ring = RoundedRectangle(Rectangle.Inflate(bounds, -2, -2), Radius - 1);
+            using Pen focus = new(ThemeManager.EmberColor, 2);
+            graphics.DrawPath(focus, ring);
+        }
     }
 
     protected override void OnMouseEnter(EventArgs e)

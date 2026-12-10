@@ -52,23 +52,22 @@ internal sealed class TabHeader : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        Color back = selected
-            ? ThemeManager.TabSelectedBackgroundColor
+        // No tab fills: the selected tab is full-strength text over an ember rule; the rest stay dim until hovered.
+        Color fore = selected
+            ? ThemeManager.TabSelectedTextColor
             : hovered
-                ? ThemeManager.TabHoverBackgroundColor
-                : ThemeManager.TabBackgroundColor;
-        Color fore = selected ? ThemeManager.TabSelectedTextColor : ThemeManager.TabTextColor;
+                ? ThemeManager.TabHoverTextColor
+                : ThemeManager.TabTextColor;
 
-        using (SolidBrush brush = new(back))
+        using (SolidBrush brush = new(ThemeManager.TabBackgroundColor))
             e.Graphics.FillRectangle(brush, ClientRectangle);
-
+        using (Pen rule = new(ThemeManager.LineColor))
+            e.Graphics.DrawLine(rule, 0, Height - 1, Width, Height - 1);
         if (selected)
-        {
-            using Pen accent = new(ThemeManager.TabAccentColor, 2);
-            e.Graphics.DrawLine(accent, 0, Height - 2, Width, Height - 2);
-        }
+            using (SolidBrush accent = new(ThemeManager.TabAccentColor))
+                e.Graphics.FillRectangle(accent, 12, Height - 3, Width - 24, 3);
 
-        TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, fore,
+        TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle with { Height = Height - 3 }, fore,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }

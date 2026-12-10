@@ -1,0 +1,14 @@
+{
+  "version": "v5.0.1",
+  "zip_url": "https://github.com/acidicoala/smoke/releases/download/v5.0.1/smoke-v5.0.1.zip",
+  "zip_sha256": "67e30c66096eabe06767cc0ae7a9109ba9fb3ba7045723aeb8d54658fe65d961",
+  "smoke32_sha256": "1141d3728c6201d65d18a6747087f014d377eb2878ead6718a790e82be199aef",
+  "smoke64_sha256": "4d2c4898f968fd7fb3c052aab52beb6ba40ee873d087702bb0fa3179d1a51dda",
+  "known_builds": [
+    {
+      "version": "v5.0.1",
+      "smoke32_md5": "F6DAFE73A02CE25C946420A7B1F95647",
+      "smoke64_md5": "F6A2D2B239EF033B4EA02397856164BC"
+    }
+  ]
+}

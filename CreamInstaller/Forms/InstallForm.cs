@@ -163,7 +163,7 @@ internal sealed partial class InstallForm : CustomForm
                                                    proxy.IsResourceFile(ResourceIdentifier.Steamworks64))))
                     {
                         UpdateUser(
-                            "Uninstalling SmokeAPI in proxy mode from " + selection.Name +
+                            "Uninstalling smoke in proxy mode from " + selection.Name +
                             $" in incorrect directory \"{directory}\" . . . ", LogTextBox.Operation);
                         await SmokeAPI.ProxyUninstall(directory, this);
                     }
@@ -220,7 +220,7 @@ internal sealed partial class InstallForm : CustomForm
                             config.FileExists())
                         {
                             UpdateUser(
-                                "Uninstalling SmokeAPI in proxy mode from " + selection.Name +
+                                "Uninstalling smoke in proxy mode from " + selection.Name +
                                 $" in directory \"{directory}\" . . . ", LogTextBox.Operation);
                             await SmokeAPI.ProxyUninstall(directory, this);
                         }
@@ -249,7 +249,7 @@ internal sealed partial class InstallForm : CustomForm
                             : api32.FileExists() || api64.FileExists())
                     {
                         UpdateUser(
-                            $"{(uninstallingForProxy ? "Uninstalling" : "Installing")} SmokeAPI" +
+                            $"{(uninstallingForProxy ? "Uninstalling" : "Installing")} smoke" +
                             $" {(uninstallingForProxy ? "from" : "for")} " + selection.Name
                             + $" in directory \"{directory}\" . . . ", LogTextBox.Operation);
                         if (uninstallingForProxy)
@@ -352,7 +352,7 @@ internal sealed partial class InstallForm : CustomForm
                 else if (useSmokeApiProxy && Program.UseSmokeAPI)
                 {
                     UpdateUser(
-                        "Installing SmokeAPI in proxy mode for " + selection.Name +
+                        "Installing smoke in proxy mode for " + selection.Name +
                         $" in directory \"{directory}\" . . . ",
                         LogTextBox.Operation);
                     await SmokeAPI.ProxyInstall(directory, binaryType, selection, this);
@@ -374,6 +374,14 @@ internal sealed partial class InstallForm : CustomForm
         operationsCount = activeSelections.Count;
         completeOperationsCount = 0;
         ProgramData.Log.Info($"[InstallForm] Starting {(uninstalling ? "uninstall" : "install")} for {operationsCount} program(s)", LogDestination.Unlocker);
+        // Fetch smoke before touching any game, so a failed download changes nothing.
+        if (!uninstalling && Program.UseSmokeAPI &&
+            activeSelections.Any(selection => selection.Platform is Platform.Steam or Platform.Paradox))
+        {
+            UpdateUser($"Preparing smoke {Smoke.Pin.Version} (downloaded once, checked against its pinned SHA-256) . . . ",
+                LogTextBox.Operation);
+            await Smoke.EnsureDownloaded();
+        }
         foreach (Selection selection in activeSelections)
         {
             if (Program.Canceled)

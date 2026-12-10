@@ -58,6 +58,7 @@ internal sealed class Selection : IEquatable<Selection>
     internal string Website;
     internal InstalledUnlocker InstalledUnlocker;
     internal bool UnlockerOutdated; // set with InstalledUnlocker by DetectInstalledUnlocker
+    internal bool LegacySmokeApi; // a SmokeAPI v1-v4 DLL, not smoke; set by DetectInstalledUnlocker
     internal string ConfigDefaultAppStatus; // "unlocked", "locked", or "original" from existing SmokeAPI config (null if no config)
     internal bool SteamApiDllMissing;
 
@@ -576,13 +577,27 @@ internal sealed class Selection : IEquatable<Selection>
     internal InstalledUnlocker DetectInstalledUnlocker()
     {
         InstalledUnlocker unlocker = DetectUnlocker();
-        UnlockerOutdated = unlocker is InstalledUnlocker.SmokeAPI or InstalledUnlocker.CreamAPI &&
-                           HasOutdatedSteamUnlockerDll(unlocker == InstalledUnlocker.SmokeAPI ? "SmokeAPI" : "CreamAPI");
+        List<string> dlls = unlocker is InstalledUnlocker.SmokeAPI or InstalledUnlocker.CreamAPI ? SteamUnlockerDlls() : [];
+        HashSet<string> smokeBuilds = [.. Smoke.KnownMd5s(false), .. Smoke.KnownMd5s(true)];
+        LegacySmokeApi = unlocker == InstalledUnlocker.SmokeAPI && dlls.Any(dll =>
+            dll.ComputeMD5() is { } md5 && !smokeBuilds.Contains(md5) && dll.IsResourceFile(SmokeAPI.ResourceMD5s));
+        UnlockerOutdated = unlocker switch
+        {
+            InstalledUnlocker.SmokeAPI => dlls.Any(dll => !Smoke.PinnedMd5s.Contains(dll.ComputeMD5())),
+            InstalledUnlocker.CreamAPI => dlls.Any(dll =>
+                !dll.IsEmbeddedResource("CreamAPI.steam_api.dll", "CreamAPI.steam_api64.dll")),
+            _ => false
+        };
         return unlocker;
     }
 
-    /// <summary>True when an installed CreamAPI/smoke DLL (direct or native proxy) differs from the one this build ships.</summary>
-    private bool HasOutdatedSteamUnlockerDll(string resourceFolder)
+    /// <summary>The badge name: smoke reuses SmokeAPI's enum slot, which installed.json stores by name.</summary>
+    internal string InstalledUnlockerName => InstalledUnlocker == InstalledUnlocker.SmokeAPI && !LegacySmokeApi
+        ? "smoke"
+        : InstalledUnlocker.ToString();
+
+    /// <summary>Installed CreamAPI/smoke DLLs: direct (with an _o backup) or native proxy.</summary>
+    private List<string> SteamUnlockerDlls()
     {
         List<string> dlls = [];
         foreach (string directory in DllDirectories)
@@ -598,9 +613,7 @@ internal sealed class Selection : IEquatable<Selection>
             dlls.AddRange(directory.GetSmokeApiProxies().Where(proxy => proxy.FileExists() &&
                 (proxy.IsResourceFile(ResourceIdentifier.Steamworks32) ||
                  proxy.IsResourceFile(ResourceIdentifier.Steamworks64))));
-        return dlls.Any(dll => dll.FileExists() &&
-                               !dll.IsEmbeddedResource(resourceFolder + ".steam_api.dll",
-                                   resourceFolder + ".steam_api64.dll"));
+        return dlls.Where(dll => dll.FileExists()).ToList();
     }
 
     private InstalledUnlocker DetectUnlocker()

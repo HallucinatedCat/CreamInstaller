@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Linq;
 using System.Windows.Forms;
 using CreamInstaller.Components;
@@ -9,135 +11,117 @@ namespace CreamInstaller.Utility;
 internal static class ThemeManager
 {
     // -----------------------------------------------------------------
-    // Games tab strip colors (used by TabHeader; the native TabControl cannot be fully themed)
+    // Palette. The two themes are the two unlockers this app installs: Smoke (dark, warm charcoal) and
+    // Cream (light, warm paper). Ember, what smoke rises from, is the one action color: the primary button,
+    // selection, focus, checked boxes and "->" switch marks. Everything else stays neutral.
+    // Text, ember text and badge colors measure >= 4.5:1 (WCAG) on Surface and on Selection in both themes.
     // -----------------------------------------------------------------
-    internal static Color TabBackgroundColor => IsDark ? DarkBack : LightBack;
-    internal static Color TabSelectedBackgroundColor => IsDark ? DarkBackAlt : LightBackAlt;
-    internal static Color TabHoverBackgroundColor => IsDark ? DarkBorder : LightBorder;
-    internal static Color TabTextColor => IsDark ? DarkForeDim : LightFore;
-    internal static Color TabSelectedTextColor => IsDark ? DarkFore : LightFore;
-    internal static Color TabAccentColor => IsDark ? Accent : SystemColors.Highlight;
+    private sealed record Palette(
+        Color Canvas, Color Surface, Color Raised, Color Line, Color LineStrong, Color ControlBorder,
+        Color Text, Color TextDim, Color TextFaint,
+        Color Ember, Color EmberHover, Color EmberPressed, Color OnEmber, Color EmberText, Color Selection,
+        Color Brass, Color Sage, Color Amber, Color Link,
+        Color SmokeBadge, Color CreamBadge, Color ScreamBadge, Color KoaloaderBadge, Color UplayBadge);
 
-    // -----------------------------------------------------------------
-    // Color definitions (do not change values)
-    // -----------------------------------------------------------------
+    private static readonly Palette Smoke = new(
+        Canvas: Hex("#151413"), Surface: Hex("#1C1A18"), Raised: Hex("#262320"), Line: Hex("#36322D"),
+        LineStrong: Hex("#4D4740"), ControlBorder: Hex("#756E65"),
+        Text: Hex("#EDE8DF"), TextDim: Hex("#A59F95"), TextFaint: Hex("#706A62"),
+        Ember: Hex("#F2782F"), EmberHover: Hex("#F68B4A"), EmberPressed: Hex("#D9661F"), OnEmber: Hex("#1B0E06"),
+        EmberText: Hex("#F2782F"), Selection: Hex("#3A2517"),
+        Brass: Hex("#CDA868"), Sage: Hex("#8FBF9F"), Amber: Hex("#E9B44C"), Link: Hex("#F2A36F"),
+        SmokeBadge: Hex("#BDB6AA"), CreamBadge: Hex("#E6C38F"), ScreamBadge: Hex("#F28B82"),
+        KoaloaderBadge: Hex("#8CC9A3"), UplayBadge: Hex("#8AB4F8"));
 
-    // ----------------------------
-    // Dark mode colors
-    // ----------------------------
-    private static readonly Color DarkBack = ColorTranslator.FromHtml("#1E1E1E");
-    private static readonly Color DarkBackAlt = ColorTranslator.FromHtml("#252525");
-    private static readonly Color DarkBorder = ColorTranslator.FromHtml("#3F3F46");
-    private static readonly Color DarkFore = ColorTranslator.FromHtml("#D4D4D4");
-    private static readonly Color DarkForeDim = ColorTranslator.FromHtml("#9CA3AF");
-    private static readonly Color Accent = ColorTranslator.FromHtml("#0E639C");
-    private static readonly Color DarkLink = ColorTranslator.FromHtml("#64B5F6");
+    private static readonly Palette Cream = new(
+        Canvas: Hex("#F3EDE2"), Surface: Hex("#FBF8F3"), Raised: Hex("#FFFDF9"), Line: Hex("#E0D7C8"),
+        LineStrong: Hex("#C4B8A4"), ControlBorder: Hex("#8F8578"),
+        Text: Hex("#26211C"), TextDim: Hex("#6B6257"), TextFaint: Hex("#A0968A"),
+        Ember: Hex("#B8410C"), EmberHover: Hex("#C94A10"), EmberPressed: Hex("#9C380A"), OnEmber: Hex("#FFFFFF"),
+        EmberText: Hex("#A93C0B"), Selection: Hex("#F4DCC9"),
+        Brass: Hex("#7E570F"), Sage: Hex("#2F6B4C"), Amber: Hex("#7E5300"), Link: Hex("#A93C0B"),
+        SmokeBadge: Hex("#5B554C"), CreamBadge: Hex("#86561A"), ScreamBadge: Hex("#B3261E"),
+        KoaloaderBadge: Hex("#2B6A47"), UplayBadge: Hex("#1F55C4"));
 
-    // CustomTreeView dark-mode specific colors
-    private static readonly Color DarkPlatform = ColorTranslator.FromHtml("#FFFF99");
-    private static readonly Color DarkId = ColorTranslator.FromHtml("#99FFFF");
-    private static readonly Color DarkProxy = ColorTranslator.FromHtml("#99FF99");
-    private static readonly Color DarkSelectionBack = ColorTranslator.FromHtml("#2A2D2E");
-    private static readonly Color DarkComboBack = DarkBackAlt; // #252525
-    private static readonly Color DarkComboBorder = DarkBorder; // #3F3F46
-    private static readonly Color DarkComboText = DarkFore; // #D4D4D4
+    private static Color Hex(string html) => ColorTranslator.FromHtml(html);
 
-    // Badge colors for unlockers
-    private static readonly Color CreamAPIBadgeBack = ColorTranslator.FromHtml("#C8A078"); // Creamy latte
-    private static readonly Color CreamAPIBadgeBackHighlight = ColorTranslator.FromHtml("#B48C64");
-    private static readonly Color CreamAPIBadgeBorder = ColorTranslator.FromHtml("#DCB48C");
-    private static readonly Color SmokeAPIBadgeBack = ColorTranslator.FromHtml("#69696E"); // Smoky grey
-    private static readonly Color SmokeAPIBadgeBackHighlight = ColorTranslator.FromHtml("#5A5A5F");
-    private static readonly Color SmokeAPIBadgeBorder = ColorTranslator.FromHtml("#8C8C91");
-    private static readonly Color DefaultBadgeBack = ColorTranslator.FromHtml("#008C46"); // Default green
-    private static readonly Color DefaultBadgeBackHighlight = ColorTranslator.FromHtml("#00783C");
-    private static readonly Color DefaultBadgeBorder = ColorTranslator.FromHtml("#00B45A");
-
-    // ScreamAPI badge: Epic Games black
-    private static readonly Color ScreamAPIBadgeBack = ColorTranslator.FromHtml("#131313");
-    private static readonly Color ScreamAPIBadgeBackHighlight = ColorTranslator.FromHtml("#0A0A0A");
-    private static readonly Color ScreamAPIBadgeBorder = ColorTranslator.FromHtml("#2A2A2A");
-
-    // Koaloader badge: koala gray
-    private static readonly Color KoaloaderBadgeBack = ColorTranslator.FromHtml("#8C8C8C");
-    private static readonly Color KoaloaderBadgeBackHighlight = ColorTranslator.FromHtml("#7A7A7A");
-    private static readonly Color KoaloaderBadgeBorder = ColorTranslator.FromHtml("#A8A8A8");
-
-    // Uplay badge: light blue
-    private static readonly Color UplayBadgeBack = ColorTranslator.FromHtml("#64B5F6");
-    private static readonly Color UplayBadgeBackHighlight = ColorTranslator.FromHtml("#42A5F5");
-    private static readonly Color UplayBadgeBorder = ColorTranslator.FromHtml("#90CAF9");
-
-    // ----------------------------
-    // Light mode colors (system defaults)
-    // ----------------------------
-    private static readonly Color LightBack = SystemColors.Control;
-    private static readonly Color LightBackAlt = SystemColors.ControlLightLight;
-    private static readonly Color LightFore = SystemColors.ControlText;
-    private static readonly Color LightBorder = SystemColors.ControlDark;
-
-    // CustomTreeView light-mode specific colors
-    private static readonly Color LightPlatform = ColorTranslator.FromHtml("#696900");
-    private static readonly Color LightId = ColorTranslator.FromHtml("#006969");
-    private static readonly Color LightProxy = ColorTranslator.FromHtml("#006900");
-    private static readonly Color LightSelectionBack = ColorTranslator.FromHtml("#ADD6FF");
-    private static readonly Color LightComboBack = SystemColors.Control;
-    private static readonly Color LightComboBorder = SystemColors.ControlDark;
-    private static readonly Color LightComboText = SystemColors.ControlText;
-
-    // -----------------------------------------------------------------
-    // Theme-aware properties used by other components (CustomTreeView etc.)
-    // -----------------------------------------------------------------
+    private static Palette P => IsDark ? Smoke : Cream;
 
     internal static bool IsDark => Program.DarkModeEnabled;
 
-    internal static Color CustomTreeViewPlatformColor => IsDark ? DarkPlatform : LightPlatform;
+    // Surfaces and text, for components that paint themselves
+    internal static Color CanvasColor => P.Canvas;
+    internal static Color SurfaceColor => P.Surface;
+    internal static Color RaisedColor => P.Raised;
+    internal static Color LineColor => P.Line;
+    internal static Color LineStrongColor => P.LineStrong;
+    internal static Color ControlBorderColor => P.ControlBorder; // control outlines: >= 3:1 on Canvas
+    internal static Color TextColor => P.Text;
+    internal static Color TextDimColor => P.TextDim;
+    internal static Color TextFaintColor => P.TextFaint;
+    internal static Color EmberColor => P.Ember;
+    internal static Color EmberHoverColor => P.EmberHover;
+    internal static Color EmberPressedColor => P.EmberPressed;
+    internal static Color OnEmberColor => P.OnEmber;
+    internal static Color EmberTextColor => P.EmberText;
+    internal static Color AmberColor => P.Amber;
+    internal static Color SageColor => P.Sage;
+    internal static Color BrassColor => P.Brass;
+    internal static Color DangerColor => P.ScreamBadge;
 
-    internal static Color CustomTreeViewIdColor => IsDark ? DarkId : LightId;
+    // Games tab strip (TabHeader): no tab fills, the selected tab is marked by text weight and an ember rule
+    internal static Color TabBackgroundColor => P.Canvas;
+    internal static Color TabTextColor => P.TextDim;
+    internal static Color TabHoverTextColor => P.Text;
+    internal static Color TabSelectedTextColor => P.Text;
+    internal static Color TabAccentColor => P.Ember;
 
-    internal static Color CustomTreeViewProxyColor => IsDark ? DarkProxy : LightProxy;
+    // CustomTreeView row parts
+    internal static Color CustomTreeViewPlatformColor => P.TextDim; // neutral, so ember stays the only warm accent
+    internal static Color CustomTreeViewIdColor => P.TextDim;
+    internal static Color CustomTreeViewProxyColor => P.Sage;
+    internal static Color CustomTreeViewHighlightPlatformColor => P.Brass;
+    internal static Color CustomTreeViewHighlightIdColor => P.TextDim;
+    internal static Color CustomTreeViewDisabledPlatformColor => P.TextFaint;
+    internal static Color CustomTreeViewDisabledIdColor => P.TextFaint;
+    internal static Color CustomTreeViewDisabledProxyColor => P.TextFaint;
+    internal static Color CustomTreeViewSelectionBackColor => P.Selection;
+    internal static Color CustomTreeViewComboBackColor => P.Raised;
+    internal static Color CustomTreeViewComboBorderColor => P.LineStrong;
+    internal static Color CustomTreeViewComboTextColor => P.Text;
 
-    internal static Color CustomTreeViewHighlightPlatformColor => DarkPlatform; // C1 (uses same color for highlight)
-    internal static Color CustomTreeViewDisabledPlatformColor => ColorTranslator.FromHtml("#AAAA69"); // C3
-    internal static Color CustomTreeViewHighlightIdColor => DarkId; // C4
-    internal static Color CustomTreeViewDisabledIdColor => ColorTranslator.FromHtml("#69AAAA"); // C6
-    internal static Color CustomTreeViewDisabledProxyColor => ColorTranslator.FromHtml("#69AA69"); // C8
+    /// <summary>Ink color of an installed unlocker's stamp in the games tree.</summary>
+    internal static Color BadgeColor(InstalledUnlocker unlocker) => unlocker switch
+    {
+        InstalledUnlocker.SmokeAPI => P.SmokeBadge,
+        InstalledUnlocker.CreamAPI => P.CreamBadge,
+        InstalledUnlocker.ScreamAPI => P.ScreamBadge,
+        InstalledUnlocker.Koaloader => P.KoaloaderBadge,
+        _ => P.UplayBadge
+    };
 
-    // Background color used when a tree node is selected.
-    // Keeps light-mode behavior using the system highlight, but supplies a custom dark color for dark mode
-    internal static Color CustomTreeViewSelectionBackColor => IsDark ? DarkSelectionBack : LightSelectionBack;
+    // -----------------------------------------------------------------
+    // Type: the system UI face, a semibold cut for emphasis, a monospace face for IDs.
+    // Only families that are installed are used; Windows ships all of the first choices.
+    // -----------------------------------------------------------------
+    private static readonly Lazy<string> MonoFamily =
+        new(() => FirstInstalled("Cascadia Mono", "Consolas", "Courier New") ?? FontFamily.GenericMonospace.Name);
 
-    internal static Color CustomTreeViewComboBackColor => IsDark ? DarkComboBack : LightComboBack;
+    private static readonly Lazy<string> SemiboldFamily = new(() => FirstInstalled("Segoe UI Semibold"));
 
-    internal static Color CustomTreeViewComboBorderColor => IsDark ? DarkComboBorder : LightComboBorder;
+    private static string FirstInstalled(params string[] families)
+    {
+        using InstalledFontCollection installed = new();
+        return families.FirstOrDefault(family => installed.Families.Any(f => f.Name == family));
+    }
 
-    internal static Color CustomTreeViewComboTextColor => IsDark ? DarkComboText : LightComboText;
+    /// <summary>Monospace font for app IDs, sized to sit on the same baseline as <paramref name="like"/>.</summary>
+    internal static Font CreateMonoFont(Font like) => new(MonoFamily.Value, like.Size, FontStyle.Regular);
 
-    // Badge colors for unlockers
-    internal static Color CreamAPIBadgeBackgroundColor => CreamAPIBadgeBack;
-    internal static Color CreamAPIBadgeBackgroundHighlightColor => CreamAPIBadgeBackHighlight;
-    internal static Color CreamAPIBadgeBorderColor => CreamAPIBadgeBorder;
-    internal static Color SmokeAPIBadgeBackgroundColor => SmokeAPIBadgeBack;
-    internal static Color SmokeAPIBadgeBackgroundHighlightColor => SmokeAPIBadgeBackHighlight;
-    internal static Color SmokeAPIBadgeBorderColor => SmokeAPIBadgeBorder;
-    internal static Color DefaultBadgeBackgroundColor => DefaultBadgeBack;
-    internal static Color DefaultBadgeBackgroundHighlightColor => DefaultBadgeBackHighlight;
-    internal static Color DefaultBadgeBorderColor => DefaultBadgeBorder;
-
-    // ScreamAPI badge colors
-    internal static Color ScreamAPIBadgeBackgroundColor => ScreamAPIBadgeBack;
-    internal static Color ScreamAPIBadgeBackgroundHighlightColor => ScreamAPIBadgeBackHighlight;
-    internal static Color ScreamAPIBadgeBorderColor => ScreamAPIBadgeBorder;
-
-    // Koaloader badge colors
-    internal static Color KoaloaderBadgeBackgroundColor => KoaloaderBadgeBack;
-    internal static Color KoaloaderBadgeBackgroundHighlightColor => KoaloaderBadgeBackHighlight;
-    internal static Color KoaloaderBadgeBorderColor => KoaloaderBadgeBorder;
-
-    // Uplay badge colors (shared by R1 and R2)
-    internal static Color UplayBadgeBackgroundColor => UplayBadgeBack;
-    internal static Color UplayBadgeBackgroundHighlightColor => UplayBadgeBackHighlight;
-    internal static Color UplayBadgeBorderColor => UplayBadgeBorder;
+    /// <summary>Semibold (or bold, where Segoe UI Semibold is missing) version of <paramref name="like"/>.</summary>
+    internal static Font CreateSemiboldFont(Font like) => SemiboldFamily.Value is { } family
+        ? new Font(family, like.Size, FontStyle.Regular)
+        : new Font(like.FontFamily, like.Size, FontStyle.Bold);
 
     // -----------------------------------------------------------------
     // Public / Internal API
@@ -158,21 +142,14 @@ internal static class ThemeManager
     internal static void Apply(Form form)
     {
         if (form is null) return;
-        if (!IsDark)
-        {
-            Reset(form);
-            return;
-        }
-
         form.SuspendLayout();
-        form.BackColor = DarkBack;
-        form.ForeColor = DarkFore;
+        form.BackColor = P.Canvas;
+        form.ForeColor = P.Text;
         ApplyTitleBar(form);
-
         foreach (Control c in form.Controls)
-            ApplyControlTheme(c, true);
-
+            ApplyControlTheme(c);
         form.ResumeLayout(true);
+        form.Invalidate(true);
     }
 
     /// <summary>
@@ -188,224 +165,157 @@ internal static class ThemeManager
     // Control theming helpers
     // -----------------------------------------------------------------
 
-    /// <summary>
-    /// Apply theming to a control tree. Entry point which recurses children
-    /// then applies either the dark or light styling logic.
-    /// </summary>
-    private static void ApplyControlTheme(Control control, bool dark)
+    private static void ApplyControlTheme(Control control)
     {
         if (control is null) return;
 
-        // Recurse first so parent layering still works correctly
         foreach (Control child in control.Controls)
-            ApplyControlTheme(child, dark);
+            ApplyControlTheme(child);
 
-        if (dark)
-            ApplyDarkControl(control);
-        else
-            ApplyLightControl(control);
-
-        // Try to apply themed scrollbars where applicable
-        TryApplyScrollbarTheme(control, dark);
+        ApplyControl(control);
+        TryApplyScrollbarTheme(control);
     }
 
-    // Separated dark/light cases to make the intent clearer and reduce duplication
-    private static void ApplyDarkControl(Control control)
+    private static void ApplyControl(Control control)
     {
         switch (control)
         {
-            // Group box background/foreground
+            // Sections read as a caption and a hairline rule, not a box (PaintGroupBox)
             case GroupBox gb:
-                gb.ForeColor = DarkFore;
-                gb.BackColor = DarkBackAlt;
+                gb.BackColor = P.Canvas;
+                gb.ForeColor = P.Text;
+                gb.Paint -= PaintGroupBox;
+                gb.Paint += PaintGroupBox;
+                gb.Invalidate();
                 break;
 
-            // Buttons: flat appearance, border and foreground
+            // RoundedButton and PrimaryButton paint from the palette; plain buttons get the same flat look
             case Button b:
                 b.FlatStyle = FlatStyle.Flat;
-                b.FlatAppearance.BorderColor = DarkBorder;
-                b.BackColor = DarkBackAlt;
-                b.ForeColor = DarkFore;
+                b.FlatAppearance.BorderColor = P.Line;
+                b.BackColor = P.Raised;
+                b.ForeColor = P.Text;
+                b.Invalidate();
                 break;
 
-            // Checkboxes: match form background and foreground
+            // The System style ignores colors (white box under some renderers), so checkboxes paint from the palette
             case CheckBox cb:
-                cb.BackColor = DarkBack;
-                cb.ForeColor = DarkFore;
+                cb.FlatStyle = FlatStyle.Standard;
+                cb.BackColor = P.Canvas;
+                cb.ForeColor = P.Text;
+                cb.Paint -= PaintCheckBox;
+                cb.Paint += PaintCheckBox;
+                cb.Invalidate();
                 break;
 
-            // LinkLabel: color and active/visited styling
             case LinkLabel ll:
-                ll.BackColor = DarkBack;
-                ll.ForeColor = DarkFore;
-                ll.LinkColor = DarkLink;
-                ll.ActiveLinkColor = Color.White;
-                ll.VisitedLinkColor = DarkLink;
+                ll.BackColor = Color.Transparent;
+                ll.ForeColor = P.Text;
+                ll.LinkColor = P.Link;
+                ll.ActiveLinkColor = P.EmberText;
+                ll.VisitedLinkColor = P.Link;
                 break;
 
-            // Labels: transparent so they blend with whatever container they sit in
             case Label lbl:
                 lbl.BackColor = Color.Transparent;
-                lbl.ForeColor = DarkFore;
+                lbl.ForeColor = P.Text;
                 break;
 
-            // ProgressBar uses accent color for foreground
             case ProgressBar pb:
-                pb.ForeColor = Accent;
-                pb.BackColor = DarkBackAlt;
+                pb.ForeColor = P.Ember;
+                pb.BackColor = P.Line;
+                pb.Invalidate();
                 break;
 
-            // TreeView: darker alternate background, light text, darker lines
             case TreeView tv:
-                tv.BackColor = DarkBackAlt;
-                tv.ForeColor = DarkFore;
-                tv.LineColor = DarkBorder;
-                tv.Invalidate(); // Forces a redraw
+                tv.BackColor = P.Surface;
+                tv.ForeColor = P.Text;
+                tv.LineColor = P.Line;
+                tv.Invalidate();
                 break;
 
-            // RichTextBox follows alternate dark background
             case RichTextBox rtb:
-                rtb.BackColor = DarkBackAlt;
-                rtb.ForeColor = DarkFore;
+                rtb.BackColor = P.Surface;
+                rtb.ForeColor = P.Text;
                 break;
 
-            // ListBox follows alternate dark background
             case ListBox lb:
-                lb.BackColor = DarkBackAlt;
-                lb.ForeColor = DarkFore;
+                lb.BackColor = P.Surface;
+                lb.ForeColor = P.Text;
                 break;
 
-            // TextBox follows alternate dark background
             case TextBox tb:
-                tb.BackColor = DarkBackAlt;
-                tb.ForeColor = DarkFore;
+                tb.BackColor = P.Raised;
+                tb.ForeColor = P.Text;
                 tb.BorderStyle = BorderStyle.FixedSingle;
                 NativeMethods.RefreshCueBanner(tb);
                 break;
 
-            // Layout panels set a consistent background
             case TableLayoutPanel tlp:
-                tlp.BackColor = DarkBack;
+                tlp.BackColor = P.Canvas;
                 break;
             case FlowLayoutPanel flp:
-                flp.BackColor = DarkBack;
+                flp.BackColor = P.Canvas;
                 break;
 
-            // ComboBox: dark chrome. The built-in ComboBox paints its border and dropdown
-            // button with the light theme regardless of per-window theme overrides, so we
-            // disable its visual styles entirely and drive the chrome ourselves
-            // (ComboBoxChrome paints the dark ring border, button and arrow).
+            // ComboBox: the native control paints its border and button with the system theme, so visual styles are
+            // switched off and ComboBoxChrome paints the frame and arrow from the palette, in both themes.
             case ComboBox cb:
                 cb.FlatStyle = FlatStyle.Flat;
-                cb.BackColor = DarkBackAlt;
-                cb.ForeColor = DarkFore;
+                cb.BackColor = P.Raised;
+                cb.ForeColor = P.Text;
                 ComboBoxChrome chrome = ComboBoxChromes.GetValue(cb, static c => new ComboBoxChrome());
                 chrome.Attach(cb);
-
+                cb.Invalidate();
                 break;
 
-            // Split/group panels, splitter panels and game tab headers adopt a solid dark background
             case Panel p:
-                p.BackColor = DarkBack;
+                p.BackColor = P.Canvas;
                 break;
             case SplitContainer sc:
-                sc.BackColor = DarkBack;
+                sc.BackColor = P.Canvas;
                 break;
             case TabHeader th:
                 th.Invalidate();
                 break;
-        }
-    }
-    private static void ApplyLightControl(Control control)
-    {
-        switch (control)
-        {
-            case GroupBox gb:
-                gb.BackColor = LightBack;
-                gb.ForeColor = LightFore;
-                break;
-            case Button b:
-                b.FlatStyle = FlatStyle.Standard;
-                b.BackColor = LightBack;
-                b.ForeColor = LightFore;
-                break;
-            case CheckBox cb:
-                cb.BackColor = LightBack;
-                cb.ForeColor = LightFore;
-                break;
-            case LinkLabel ll:
-                ll.BackColor = LightBack;
-                ll.ForeColor = LightFore;
-                ll.LinkColor = SystemColors.HotTrack;
-                ll.ActiveLinkColor = SystemColors.Highlight;
-                ll.VisitedLinkColor = SystemColors.HotTrack;
-                break;
-            case Label lbl:
-                lbl.BackColor = Color.Transparent;
-                lbl.ForeColor = LightFore;
-                break;
-            case ProgressBar pb:
-                pb.BackColor = LightBack;
-                pb.ForeColor = LightFore;
-                break;
-            case TreeView tv:
-                tv.BackColor = LightBack;
-                tv.ForeColor = LightFore;
-                tv.LineColor = LightBorder;
-                tv.Invalidate(); // Forces a redraw
-                break;
-            case RichTextBox rtb:
-                rtb.BackColor = LightBack;
-                rtb.ForeColor = LightFore;
-                break;
-            case ListBox lb:
-                lb.BackColor = LightBackAlt;
-                lb.ForeColor = LightFore;
-                break;
-            case TextBox tb:
-                tb.BackColor = LightBackAlt;
-                tb.ForeColor = LightFore;
-                tb.BorderStyle = BorderStyle.Fixed3D;
-                NativeMethods.RefreshCueBanner(tb);
-                break;
-            case TableLayoutPanel tlp:
-                tlp.BackColor = LightBack;
-                break;
-            case FlowLayoutPanel flp:
-                flp.BackColor = LightBack;
-                break;
-
-            // ComboBox: standard appearance; detach the dark chrome engine and let the
-            // native control paint normally again
-            case ComboBox cb:
-                if (ComboBoxChromes.TryGetValue(cb, out ComboBoxChrome? chrome))
-                    chrome.Detach();
-                cb.FlatStyle = FlatStyle.Standard;
-                cb.BackColor = SystemColors.Control;
-                cb.ForeColor = SystemColors.ControlText;
-                break;
-
-            case Panel p:
-                p.BackColor = LightBack;
-                break;
-            case SplitContainer sc:
-                sc.BackColor = LightBack;
-                break;
-            case TabHeader th:
-                th.Invalidate();
+            case ToggleSwitch ts:
+                ts.Invalidate();
                 break;
         }
     }
 
-    private static void Reset(Form form)
+    private static void PaintGroupBox(object sender, PaintEventArgs e)
     {
-        form.SuspendLayout();
-        form.BackColor = LightBack;
-        form.ForeColor = LightFore;
-        ApplyTitleBar(form);
-        foreach (Control c in form.Controls)
-            ApplyControlTheme(c, false);
-        form.ResumeLayout(true);
+        if (sender is not GroupBox gb) return;
+        Graphics g = e.Graphics;
+        using (SolidBrush back = new(gb.BackColor))
+            g.FillRectangle(back, gb.ClientRectangle);
+
+        int x = gb.DisplayRectangle.Left;
+        string caption = gb.Text.ToUpperInvariant();
+        using Font font = CreateSemiboldFont(gb.Font);
+        Size size = caption.Length > 0 ? TextRenderer.MeasureText(g, caption, font) : Size.Empty;
+        if (caption.Length > 0)
+            TextRenderer.DrawText(g, caption, font, new Point(x - 2, 0), P.TextDim);
+        int y = Math.Max(size.Height, 8) / 2;
+        using Pen rule = new(P.Line);
+        g.DrawLine(rule, caption.Length > 0 ? x - 2 + size.Width + 4 : 0, y, gb.Width - 1, y);
+    }
+
+    private static void PaintCheckBox(object sender, PaintEventArgs e)
+    {
+        if (sender is not CheckBox cb) return;
+        Graphics g = e.Graphics;
+        g.Clear(cb.BackColor);
+        const int box = 13;
+        Rectangle glyph = new(0, (cb.Height - box) / 2, box, box);
+        DrawCheckBox(g, glyph.Location, glyph.Size, cb.CheckState != CheckState.Unchecked, cb.Enabled);
+        TextRenderer.DrawText(g, cb.Text, cb.Font, new Rectangle(box + 4, 0, cb.Width - box - 4, cb.Height),
+            cb.Enabled ? P.Text : P.TextFaint,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.HidePrefix);
+        if (!cb.Focused) return;
+        using Pen ring = new(P.TextDim); // quiet: an ember outline read as an error on unchecked boxes
+        g.DrawRectangle(ring, Rectangle.Inflate(glyph, 1, 1) with { Width = box + 1, Height = box + 1 });
     }
 
     // -----------------------------------------------------------------
@@ -416,23 +326,20 @@ internal static class ThemeManager
     {
         try
         {
-            int useDark = IsDark ? 1 : 0;
-            NativeMethods.EnableDarkTitleBar(form.Handle, useDark);
+            NativeMethods.EnableDarkTitleBar(form.Handle, IsDark ? 1 : 0);
+            // Windows 11 can tint the caption to the canvas; older systems ignore it.
+            NativeMethods.SetCaptionColors(form.Handle, P.Canvas, P.Text);
         }
         catch (Exception ex) { ProgramData.Log.Warn($"[Theme] Title bar theming failed: {ex.Message}"); }
     }
 
-    private static void TryApplyScrollbarTheme(Control control, bool dark)
+    private static void TryApplyScrollbarTheme(Control control)
     {
         try
         {
-            // ComboBox chrome is fully owned by ComboBoxChrome (which disables visual
-            // styles with the empty-subapp form and paints the dark ring/button itself);
-            // re-applying DarkMode_Explorer here would override that theme disable.
+            // ComboBox chrome is fully owned by ComboBoxChrome (which disables visual styles itself).
             if (control is ComboBox) return;
-
-            string theme = dark ? "DarkMode_Explorer" : null;
-            NativeImports.SetWindowTheme(control.Handle, theme, null);
+            NativeImports.SetWindowTheme(control.Handle, IsDark ? "DarkMode_Explorer" : null, null);
         }
         catch (Exception ex) { ProgramData.Log.Warn($"[Theme] Scrollbar theming failed: {ex.Message}"); }
     }
@@ -441,190 +348,146 @@ internal static class ThemeManager
     // Context menu / ToolStrip theming
     // -----------------------------------------------------------------
 
-    /// <summary>
-    /// Apply theme to a context menu (ContextMenuStrip).
-    /// </summary>
     internal static void ApplyContextMenu(ContextMenuStrip contextMenu)
     {
         if (contextMenu is null) return;
-
-        bool dark = IsDark;
-
-        contextMenu.BackColor = dark ? DarkBackAlt : SystemColors.Menu;
-        contextMenu.ForeColor = dark ? DarkFore : SystemColors.MenuText;
-        contextMenu.Renderer = dark ? new DarkContextMenuRenderer() : new ToolStripProfessionalRenderer();
-
+        contextMenu.BackColor = P.Raised;
+        contextMenu.ForeColor = P.Text;
+        contextMenu.Renderer = new PaletteMenuRenderer();
         foreach (ToolStripItem item in contextMenu.Items)
-            ApplyContextMenuItem(item, dark);
+            ApplyContextMenuItem(item);
     }
 
-    private static void ApplyContextMenuItem(ToolStripItem item, bool dark)
+    private static void ApplyContextMenuItem(ToolStripItem item)
     {
         if (item is null) return;
-
-        item.BackColor = dark ? DarkBackAlt : SystemColors.Menu;
-        item.ForeColor = dark ? DarkFore : SystemColors.MenuText;
-
+        item.BackColor = P.Raised;
+        item.ForeColor = P.Text;
         if (item is ToolStripMenuItem menuItem)
             foreach (ToolStripItem subItem in menuItem.DropDownItems)
-                ApplyContextMenuItem(subItem, dark);
+                ApplyContextMenuItem(subItem);
     }
 
     internal static void ApplyToolStripDropDown(ToolStripDropDown dropDown)
     {
         if (dropDown is null) return;
-
-        bool dark = IsDark;
-
-        dropDown.BackColor = dark ? DarkBackAlt : SystemColors.Menu;
-        dropDown.ForeColor = dark ? DarkFore : SystemColors.MenuText;
-        dropDown.Renderer = dark ? new DarkDropDownRenderer() : new ToolStripProfessionalRenderer();
-
+        dropDown.BackColor = P.Raised;
+        dropDown.ForeColor = P.Text;
+        dropDown.Renderer = new PaletteMenuRenderer();
         foreach (ToolStripItem item in dropDown.Items)
-            ApplyToolStripItem(item, dark);
+        {
+            item.BackColor = P.Raised;
+            item.ForeColor = P.Text;
+        }
     }
 
-    private static void ApplyToolStripItem(ToolStripItem item, bool dark)
+    private sealed class PaletteMenuRenderer : ToolStripProfessionalRenderer
     {
-        if (item is null) return;
-
-        item.BackColor = dark ? DarkBackAlt : SystemColors.Menu;
-        item.ForeColor = dark ? DarkFore : SystemColors.MenuText;
-    }
-
-    // -----------------------------------------------------------------
-    // Themed renderers for menus
-    // -----------------------------------------------------------------
-
-    private sealed class DarkContextMenuRenderer : ToolStripProfessionalRenderer
-    {
-        public DarkContextMenuRenderer() : base(new DarkMenuColorTable()) { }
+        public PaletteMenuRenderer() : base(new PaletteMenuColorTable()) => RoundedEdges = false;
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            if (e.Item.Selected)
-                e.TextColor = DarkFore;
+            e.TextColor = e.Item.Enabled ? P.Text : P.TextFaint;
             base.OnRenderItemText(e);
         }
     }
 
-    private sealed class DarkDropDownRenderer : ToolStripProfessionalRenderer
+    private sealed class PaletteMenuColorTable : ProfessionalColorTable
     {
-        public DarkDropDownRenderer() : base(new DarkMenuColorTable()) { }
-
-        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
-        {
-            // Force text color to stay light even when selected
-            e.TextColor = DarkFore;
-            base.OnRenderItemText(e);
-        }
-    }
-
-    private sealed class DarkMenuColorTable : ProfessionalColorTable
-    {
-        public override Color MenuItemSelected => ColorTranslator.FromHtml("#2A2D2E");
-        public override Color MenuItemSelectedGradientBegin => ColorTranslator.FromHtml("#2A2D2E");
-        public override Color MenuItemSelectedGradientEnd => ColorTranslator.FromHtml("#2A2D2E");
-        public override Color MenuItemBorder => ColorTranslator.FromHtml("#3F3F46");
-        public override Color MenuBorder => ColorTranslator.FromHtml("#3F3F46");
-        public override Color MenuItemPressedGradientBegin => ColorTranslator.FromHtml("#252525");
-        public override Color MenuItemPressedGradientEnd => ColorTranslator.FromHtml("#252525");
-        public override Color ImageMarginGradientBegin => ColorTranslator.FromHtml("#1E1E1E");
-        public override Color ImageMarginGradientMiddle => ColorTranslator.FromHtml("#1E1E1E");
-        public override Color ImageMarginGradientEnd => ColorTranslator.FromHtml("#1E1E1E");
-        public override Color ToolStripDropDownBackground => ColorTranslator.FromHtml("#252525");
-        public override Color SeparatorDark => ColorTranslator.FromHtml("#3F3F46");
-        public override Color SeparatorLight => ColorTranslator.FromHtml("#3F3F46");
+        public override Color MenuItemSelected => P.Selection;
+        public override Color MenuItemSelectedGradientBegin => P.Selection;
+        public override Color MenuItemSelectedGradientEnd => P.Selection;
+        public override Color MenuItemBorder => P.Selection;
+        public override Color MenuBorder => P.LineStrong;
+        public override Color MenuItemPressedGradientBegin => P.Raised;
+        public override Color MenuItemPressedGradientEnd => P.Raised;
+        public override Color ImageMarginGradientBegin => P.Raised;
+        public override Color ImageMarginGradientMiddle => P.Raised;
+        public override Color ImageMarginGradientEnd => P.Raised;
+        public override Color ToolStripDropDownBackground => P.Raised;
+        public override Color SeparatorDark => P.Line;
+        public override Color SeparatorLight => P.Line;
     }
 
     // -----------------------------------------------------------------
-    // Theming helpers for CustomTreeView
-    // All rendering logic for the CustomTreeView's proxy combo box and dropdown
-    // button is centralized here so theming resides in ThemeManager.
+    // Painting helpers for CustomTreeView
     // -----------------------------------------------------------------
-
-    // Dark checkbox colors � matched to how the system renders the "All" CheckBox control
-    // in dark mode: dark fill, mid-gray border, light foreground tick.
-    private static readonly Color DarkCbBorder = ColorTranslator.FromHtml("#6B6B6B");
-    private static readonly Color DarkCbDisabledBorder = ColorTranslator.FromHtml("#454545");
 
     /// <summary>
-    /// Draws a checkbox glyph in pure GDI that matches the appearance of a dark-themed
-    /// WinForms CheckBox control (same background, border, tick colors, and rounded corners).
-    /// Use this in owner-draw contexts where CheckBoxRenderer always paints a white background.
+    /// Draws a checkbox glyph from the palette: an ember box with a tick when checked, a hairline box when not.
+    /// Used in owner-drawn rows in both themes (CheckBoxRenderer always paints the system look).
     /// </summary>
-    internal static void DrawDarkCheckBox(Graphics g, Point point, Size glyphSize, bool isChecked, bool enabled = true)
+    internal static void DrawCheckBox(Graphics g, Point point, Size glyphSize, bool isChecked, bool enabled = true)
     {
         if (g is null) return;
         int w = glyphSize.Width;
         int h = glyphSize.Height;
         Rectangle box = new(point.X, point.Y, w - 1, h - 1);
-        int radius = Math.Max(2, w / 5);
+        SmoothingMode previous = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using GraphicsPath path = RoundedRect(box, 2);
 
-        using System.Drawing.Drawing2D.GraphicsPath path = RoundedRect(box, radius);
-
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-        if (isChecked && enabled)
+        if (isChecked)
         {
-            // Checked + enabled: accent fill, no border, white tick � matches Windows 11 dark CheckBox
-            using SolidBrush fillBrush = new(Accent);
-            g.FillPath(fillBrush, path);
-
-            using Pen tickPen = new(Color.White, 1.7f)
+            using SolidBrush fill = new(enabled ? P.Ember : Color.FromArgb(110, P.Ember));
+            g.FillPath(fill, path);
+            using Pen tick = new(enabled ? P.OnEmber : P.TextFaint, 1.7f)
             {
-                StartCap = System.Drawing.Drawing2D.LineCap.Round,
-                EndCap = System.Drawing.Drawing2D.LineCap.Round,
-                LineJoin = System.Drawing.Drawing2D.LineJoin.Round,
+                StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
             };
-            float scaleX = w / 13f;
-            float scaleY = h / 13f;
-            g.DrawLines(tickPen, new PointF[]
-            {
-                new(point.X + 2 * scaleX, point.Y + 6 * scaleY),
-                new(point.X + 5 * scaleX, point.Y + 9 * scaleY),
-                new(point.X + 10 * scaleX, point.Y + 3 * scaleY),
-            });
-        }
-        else if (isChecked)
-        {
-            // Checked + disabled: dimmed accent fill, dimmed tick
-            Color dimAccent = Color.FromArgb(120, Accent);
-            using SolidBrush fillBrush = new(dimAccent);
-            g.FillPath(fillBrush, path);
-
-            using Pen tickPen = new(DarkForeDim, 1.7f)
-            {
-                StartCap = System.Drawing.Drawing2D.LineCap.Round,
-                EndCap = System.Drawing.Drawing2D.LineCap.Round,
-                LineJoin = System.Drawing.Drawing2D.LineJoin.Round,
-            };
-            float scaleX = w / 13f;
-            float scaleY = h / 13f;
-            g.DrawLines(tickPen, new PointF[]
-            {
-                new(point.X + 2 * scaleX, point.Y + 6 * scaleY),
-                new(point.X + 5 * scaleX, point.Y + 9 * scaleY),
-                new(point.X + 10 * scaleX, point.Y + 3 * scaleY),
-            });
+            float sx = w / 13f, sy = h / 13f;
+            g.DrawLines(tick, [
+                new PointF(point.X + 3 * sx, point.Y + 6.5f * sy),
+                new PointF(point.X + 5.5f * sx, point.Y + 9 * sy),
+                new PointF(point.X + 10 * sx, point.Y + 3.5f * sy)
+            ]);
         }
         else
         {
-            // Unchecked: dark fill, gray border, no tick
-            using SolidBrush fillBrush = new(DarkBackAlt);
-            g.FillPath(fillBrush, path);
-
-            using Pen borderPen = new(enabled ? DarkCbBorder : DarkCbDisabledBorder);
-            g.DrawPath(borderPen, path);
+            using SolidBrush fill = new(P.Raised);
+            g.FillPath(fill, path);
+            using Pen border = new(enabled ? P.ControlBorder : P.Line);
+            g.DrawPath(border, path);
         }
 
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.Default;
+        g.SmoothingMode = previous;
     }
 
-    private static System.Drawing.Drawing2D.GraphicsPath RoundedRect(Rectangle r, int radius)
+    /// <summary>Expand/collapse chevron for owner-drawn tree rows.</summary>
+    internal static void DrawChevron(Graphics g, Rectangle rect, bool expanded)
+    {
+        SmoothingMode previous = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using Pen pen = new(P.TextDim, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        float cx = rect.Left + rect.Width / 2f, cy = rect.Top + rect.Height / 2f;
+        g.DrawLines(pen, expanded
+            ? [new PointF(cx - 3.5f, cy - 1.5f), new PointF(cx, cy + 2f), new PointF(cx + 3.5f, cy - 1.5f)]
+            : [new PointF(cx - 1.5f, cy - 3.5f), new PointF(cx + 2f, cy), new PointF(cx - 1.5f, cy + 3.5f)]);
+        g.SmoothingMode = previous;
+    }
+
+    /// <summary>
+    /// Draws an installed unlocker as a stamp: a hairline box in the unlocker's ink with a faint wash of it inside.
+    /// Returns the stamp's bounds.
+    /// </summary>
+    internal static Rectangle DrawBadge(Graphics g, Point location, int height, string text, Font font, Color ink)
+    {
+        const int padding = 5;
+        Size size = TextRenderer.MeasureText(g, text, font, Size.Empty, TextFormatFlags.NoPadding);
+        Rectangle stamp = new(location.X, location.Y, size.Width + padding * 2, height);
+        using (SolidBrush wash = new(Color.FromArgb(IsDark ? 34 : 26, ink)))
+            g.FillRectangle(wash, stamp);
+        using (Pen border = new(ink))
+            g.DrawRectangle(border, stamp.X, stamp.Y, stamp.Width - 1, stamp.Height - 1);
+        TextRenderer.DrawText(g, text, font, stamp, ink,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        return stamp;
+    }
+
+    internal static GraphicsPath RoundedRect(Rectangle r, int radius)
     {
         int d = radius * 2;
-        System.Drawing.Drawing2D.GraphicsPath path = new();
+        GraphicsPath path = new();
         path.AddArc(r.Left, r.Top, d, d, 180, 90);
         path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
         path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
@@ -634,8 +497,7 @@ internal static class ThemeManager
     }
 
     /// <summary>
-    /// Draws the themed combobox area (background, border and text) used in CustomTreeView.
-    /// This centralizes colors and rendering for light/dark modes.
+    /// Draws the proxy picker field (background, border and text) used in CustomTreeView rows.
     /// </summary>
     internal static void DrawCustomComboBox(Graphics graphics, Rectangle rect, Font font, string text)
     {
@@ -644,14 +506,12 @@ internal static class ThemeManager
         using Pen borderPen = new(CustomTreeViewComboBorderColor);
         graphics.FillRectangle(comboBrush, rect);
         graphics.DrawRectangle(borderPen, rect);
-        // Draw text inside the combobox
-        Size textSize = TextRenderer.MeasureText(graphics, text, font);
-        Point textPoint = new(rect.Left +3, rect.Top + rect.Height /2 - textSize.Height /2);
-        TextRenderer.DrawText(graphics, text, font, textPoint, CustomTreeViewComboTextColor, TextFormatFlags.Default);
+        TextRenderer.DrawText(graphics, text, font, rect with { X = rect.X + 3, Width = rect.Width - 3 },
+            CustomTreeViewComboTextColor, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
     /// <summary>
-    /// Draws the themed dropdown button (right-side arrow) used in CustomTreeView comboboxes.
+    /// Draws the proxy picker's dropdown button (right-side arrow) used in CustomTreeView rows.
     /// </summary>
     internal static void DrawCustomComboBoxButton(Graphics graphics, Rectangle rect)
     {
@@ -660,22 +520,11 @@ internal static class ThemeManager
         using Pen borderPen = new(CustomTreeViewComboBorderColor);
         graphics.FillRectangle(comboBrush, rect);
         graphics.DrawRectangle(borderPen, rect);
-
-        // Draw the arrow glyph centered in the rect
-        int arrowSize =3;
-        Point arrowTop = new(rect.X + rect.Width /2, rect.Y + rect.Height /2 -1);
-        Point[] arrowPoints = new[]
-        {
-            arrowTop,
-            new Point(arrowTop.X - arrowSize, arrowTop.Y - arrowSize),
-            new Point(arrowTop.X + arrowSize, arrowTop.Y - arrowSize)
-        };
-        using SolidBrush arrowBrush = new(CustomTreeViewComboTextColor);
-        graphics.FillPolygon(arrowBrush, arrowPoints);
+        DrawChevron(graphics, rect, true);
     }
 
     // -----------------------------------------------------------------
-    // Dark ComboBox chrome
+    // ComboBox chrome
     //
     // The built-in ComboBox paints its border and dropdown arrow with the
     // LIGHT theme no matter what per-window theme (DarkMode_Explorer etc.) is
@@ -779,8 +628,8 @@ internal static class ThemeManager
             {
                 using Graphics g = Graphics.FromHdc(hdc);
                 int w = _combo.Width, h = _combo.Height;
-                using SolidBrush back = new(DarkBackAlt);
-                using Pen border = new(DarkBorder);
+                using SolidBrush back = new(P.Raised);
+                using Pen border = new(P.LineStrong);
                 // Cover only the outer 2px frame (the native NC frame plus the
                 // native client-area bevel) - never the interior, so the text
                 // and arrow painted by WM_PAINT remain visible.
@@ -808,9 +657,9 @@ internal static class ThemeManager
             if (btn.Width <= 0 || btn.Height <= 0) return;
 
             using Graphics g = _combo.CreateGraphics();
-            using SolidBrush back = new(DarkBackAlt);
-            using Pen sep = new(DarkBorder);
-            using SolidBrush arrow = new(DarkFore);
+            using SolidBrush back = new(P.Raised);
+            using Pen sep = new(P.LineStrong);
+            using SolidBrush arrow = new(P.Text);
             g.FillRectangle(back, btn);
             g.DrawLine(sep, btn.Left, btn.Top, btn.Left, btn.Bottom - 1);
             int cx = btn.Left + btn.Width / 2;
@@ -890,6 +739,19 @@ internal static class NativeMethods
     internal static void EnableDarkTitleBar(System.IntPtr handle, int useDark)
     {
         _ = DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
+    }
+
+    // DWMWA_CAPTION_COLOR / DWMWA_TEXT_COLOR: Windows 11 (build 22000+); earlier versions return an error, ignored.
+    private const int DWMWA_CAPTION_COLOR = 35;
+    private const int DWMWA_TEXT_COLOR = 36;
+
+    /// <summary>Tints the title bar to the theme's canvas and text colors where Windows supports it.</summary>
+    internal static void SetCaptionColors(System.IntPtr handle, System.Drawing.Color caption, System.Drawing.Color text)
+    {
+        int captionRef = System.Drawing.ColorTranslator.ToWin32(caption);
+        int textRef = System.Drawing.ColorTranslator.ToWin32(text);
+        _ = DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref captionRef, sizeof(int));
+        _ = DwmSetWindowAttribute(handle, DWMWA_TEXT_COLOR, ref textRef, sizeof(int));
     }
 
     // The following three uxtheme.dll exports are undocumented; they are reached by

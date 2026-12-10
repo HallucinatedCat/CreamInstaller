@@ -41,7 +41,7 @@ partial class SettingsForm
         gamesLayoutGroup = new GroupBox();
         gamesLayoutLabel = new Label();
         gamesLayoutComboBox = new ComboBox();
-        saveButton = new RoundedButton();
+        saveButton = new PrimaryButton();
         cancelButton = new RoundedButton();
         openLogDirButton = new RoundedButton();
         appearanceGroup.SuspendLayout();

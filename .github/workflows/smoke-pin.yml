@@ -1,0 +1,184 @@
+name: smoke pin
+
+# Daily: when acidicoala/smoke publishes a release newer than CreamInstaller/Resources/smoke.pin.json, check it and
+# move the pin. CreamInstaller does not ship smoke; the app downloads the pinned zip and checks the SHA-256s below.
+# The pin only moves when:
+#   1. the zip's build provenance attestation verifies against acidicoala/smoke, and GitHub's digest matches it;
+#   2. the config format is unchanged: smoke's src/core/config.zig and src/core/types.zig, and the ZON parser in the
+#      pouch commit smoke pins, are byte-identical to the pinned release's;
+#   3. the configs CreamInstaller generates still parse with smoke's types under smoke's minimum Zig version.
+# Anything else fails the run and leaves the pin alone: smoke ignores a config it can't parse and unlocks everything,
+# so a format change needs a person to update SmokeConfig.cs and tests/SmokeConfigCheck, then bump the pin by hand.
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: smoke-pin
+  cancel-in-progress: false
+
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PIN: CreamInstaller/Resources/smoke.pin.json
+      RAW: https://raw.githubusercontent.com/acidicoala/smoke
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the latest smoke release
+        id: latest
+        run: |
+          set -euo pipefail
+          current=$(jq -r .version "$PIN")
+          latest=$(gh api repos/acidicoala/smoke/releases/latest --jq .tag_name)
+          if ! [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected smoke release tag '$latest'; not pinning it."
+            exit 1
+          fi
+          newest=$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n1)
+          if [ "$latest" = "$current" ] || [ "$newest" = "$current" ]; then
+            echo "smoke $current is pinned and $latest is the latest release; nothing to do."
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Pinned $current, latest $latest."
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify the release
+        if: steps.latest.outputs.update == 'true'
+        id: release
+        env:
+          TAG: ${{ steps.latest.outputs.latest }}
+        run: |
+          set -euo pipefail
+          zip="smoke-$TAG.zip"
+          asset=$(gh api "repos/acidicoala/smoke/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$zip\")")
+          if [ -z "$asset" ]; then
+            echo "::error::smoke $TAG has no $zip asset; the release layout changed, so it needs a manual review."
+            exit 1
+          fi
+          url=$(jq -r .browser_download_url <<< "$asset")
+          digest=$(jq -r .digest <<< "$asset")
+          mkdir -p "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP/smoke"
+          curl -fsSL -o "$zip" "$url"
+          gh attestation verify "$zip" --repo acidicoala/smoke
+          zip_sha=$(sha256sum "$zip" | cut -d' ' -f1)
+          if [ "$digest" != "sha256:$zip_sha" ]; then
+            echo "::error::$zip SHA-256 $zip_sha does not match GitHub's digest $digest."
+            exit 1
+          fi
+          unzip -o -q "$zip" smoke32.dll smoke64.dll
+          {
+            echo "url=$url"
+            echo "zip_sha=$zip_sha"
+            echo "sha32=$(sha256sum smoke32.dll | cut -d' ' -f1)"
+            echo "sha64=$(sha256sum smoke64.dll | cut -d' ' -f1)"
+            echo "md5_32=$(md5sum smoke32.dll | cut -d' ' -f1 | tr a-f A-F)"
+            echo "md5_64=$(md5sum smoke64.dll | cut -d' ' -f1 | tr a-f A-F)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check the config format is unchanged
+        if: steps.latest.outputs.update == 'true'
+        id: format
+        env:
+          OLD: ${{ steps.latest.outputs.current }}
+          NEW: ${{ steps.latest.outputs.latest }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          changed=0
+          for f in src/core/config.zig src/core/types.zig; do
+            curl -fsSL -o old.zig "$RAW/$OLD/$f"
+            curl -fsSL -o new.zig "$RAW/$NEW/$f"
+            if ! cmp -s old.zig new.zig; then
+              echo "::error::$f changed between smoke $OLD and $NEW."
+              diff -u old.zig new.zig || true
+              changed=1
+            fi
+          done
+          curl -fsSL -o old.zon "$RAW/$OLD/build.zig.zon"
+          curl -fsSL -o new.zon "$RAW/$NEW/build.zig.zon"
+          pouch_old=$(grep -o 'acidicoala/pouch.git#[0-9a-f]\{40\}' old.zon | cut -d'#' -f2)
+          pouch_new=$(grep -o 'acidicoala/pouch.git#[0-9a-f]\{40\}' new.zon | cut -d'#' -f2)
+          if [ -z "$pouch_old" ] || [ -z "$pouch_new" ]; then
+            echo "::error::Couldn't find smoke's pouch commit pin in build.zig.zon."
+            changed=1
+          elif [ "$pouch_old" != "$pouch_new" ]; then
+            curl -fsSL -o old-pouch.zig "https://raw.githubusercontent.com/acidicoala/pouch/$pouch_old/src/config.zig"
+            curl -fsSL -o new-pouch.zig "https://raw.githubusercontent.com/acidicoala/pouch/$pouch_new/src/config.zig"
+            if ! cmp -s old-pouch.zig new-pouch.zig; then
+              echo "::error::pouch src/config.zig (the ZON parser) changed between $pouch_old and $pouch_new."
+              diff -u old-pouch.zig new-pouch.zig || true
+              changed=1
+            fi
+          fi
+          if [ "$changed" != 0 ]; then
+            echo "::error::smoke $NEW may read smoke.config.zon differently. Update Resources/SmokeConfig.cs and tests/SmokeConfigCheck, then move the pin by hand."
+            exit 1
+          fi
+          zig=$(grep -o 'minimum_zig_version = "[^"]*"' new.zon | cut -d'"' -f2)
+          echo "zig=$zig" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.latest.outputs.update == 'true'
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: mlugg/setup-zig@v2
+        if: steps.latest.outputs.update == 'true'
+        with:
+          version: ${{ steps.format.outputs.zig }}
+
+      - name: Parse generated configs with smoke's types
+        if: steps.latest.outputs.update == 'true'
+        run: |
+          set -euo pipefail
+          dotnet run --project tests/SmokeConfigCheck -- tests/SmokeConfigCheck
+          cd tests/SmokeConfigCheck
+          zig test smoke_parse_test.zig
+
+      - name: Move the pin
+        if: steps.latest.outputs.update == 'true'
+        env:
+          TAG: ${{ steps.latest.outputs.latest }}
+          URL: ${{ steps.release.outputs.url }}
+          ZIP_SHA: ${{ steps.release.outputs.zip_sha }}
+          SHA32: ${{ steps.release.outputs.sha32 }}
+          SHA64: ${{ steps.release.outputs.sha64 }}
+          MD5_32: ${{ steps.release.outputs.md5_32 }}
+          MD5_64: ${{ steps.release.outputs.md5_64 }}
+        run: |
+          set -euo pipefail
+          jq --arg v "$TAG" --arg url "$URL" --arg zip "$ZIP_SHA" --arg s32 "$SHA32" --arg s64 "$SHA64" \
+             --arg m32 "$MD5_32" --arg m64 "$MD5_64" \
+             '.version = $v | .zip_url = $url | .zip_sha256 = $zip | .smoke32_sha256 = $s32 | .smoke64_sha256 = $s64
+              | .known_builds += [{version: $v, smoke32_md5: $m32, smoke64_md5: $m64}]' "$PIN" > pin.json
+          # The app reads this file at startup: refuse to commit anything with an empty field.
+          jq -e '[.version, .zip_url, .zip_sha256, .smoke32_sha256, .smoke64_sha256] | all(type == "string" and length > 0)' pin.json
+          mv pin.json "$PIN"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "Pin smoke $TAG" -m "Attestation, digest, config format and generated-config parse checks passed (smoke-pin workflow)."
+          git push
+
+      - name: Build and publish a pre-release with the new pin
+        if: steps.latest.outputs.update == 'true'
+        run: |
+          set -euo pipefail
+          # Pushes made with GITHUB_TOKEN don't start other workflows; dispatches do.
+          gh workflow run ci-builds.yml --ref main
+          sleep 20
+          run_id=$(gh run list --workflow ci-builds.yml --branch main --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run watch "$run_id" --exit-status
+          gh workflow run publish-prerelease.yml --ref main

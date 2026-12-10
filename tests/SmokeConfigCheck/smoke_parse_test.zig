@@ -23,7 +23,7 @@ const Config = struct {
     extra_inventory_items: []const SteamItemDef = &.{},
 };
 
-// The same std.zon call as fromSlice in acidicoala/pouch src/config.zig (smoke pins pouch 00be130).
+// The same std.zon call as fromSlice in acidicoala/pouch src/config.zig (smoke v5.0.1 pins pouch 0806c99; the smoke-pin workflow checks it stays the same).
 fn parse(arena: std.mem.Allocator, source: [:0]const u8) !Config {
     var diagnostics: std.zon.parse.Diagnostics = undefined;
     return std.zon.parse.fromSlice(Config, .{

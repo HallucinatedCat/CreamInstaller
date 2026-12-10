@@ -78,6 +78,7 @@ internal sealed partial class MainForm : CustomForm
         DrawMode = TreeViewDrawMode.OwnerDrawAll,
         Enabled = false,
         FullRowSelect = true,
+        ItemHeight = 22, // room for the unlocker stamps and a 13px checkbox without crowding
         TabIndex = 0,
         TreeViewNodeSorter = Program.SortByName ? PlatformIdComparer.NodeText : PlatformIdComparer.NodeName
     };
@@ -115,7 +116,9 @@ internal sealed partial class MainForm : CustomForm
     private void BuildGamesLayout()
     {
         newGamesTreeView = CreateGamesTreeView();
+        newGamesTreeView.EmptyText = "No new games found. Rescan to look again.";
         installedGamesTreeView = CreateGamesTreeView();
+        installedGamesTreeView.EmptyText = "Nothing installed yet. Games you unlock show up here.";
         newGamesPanel = CreateGamesPanel("New Games", newGamesTreeView, out newGamesHeader);
         installedGamesPanel = CreateGamesPanel("Installed Games", installedGamesTreeView, out installedGamesHeader);
 

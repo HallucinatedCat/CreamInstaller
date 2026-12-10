@@ -192,7 +192,7 @@ internal static class SmokeAPI
                 if (api32.FileExists())
                 {
                     api32.DeleteFile(true);
-                    installForm?.UpdateUser($"Deleted SmokeAPI: {Path.GetFileName(api32)}", LogTextBox.Action, false);
+                    installForm?.UpdateUser($"Deleted smoke: {Path.GetFileName(api32)}", LogTextBox.Action, false);
                 }
 
                 api32_o.MoveFile(api32!);
@@ -207,7 +207,7 @@ internal static class SmokeAPI
                 if (api64.FileExists())
                 {
                     api64.DeleteFile(true);
-                    installForm?.UpdateUser($"Deleted SmokeAPI: {Path.GetFileName(api64)}", LogTextBox.Action, false);
+                    installForm?.UpdateUser($"Deleted smoke: {Path.GetFileName(api64)}", LogTextBox.Action, false);
                 }
 
                 api64_o.MoveFile(api64!);
@@ -280,7 +280,7 @@ internal static class SmokeAPI
 
             if (api32_o.FileExists())
             {
-                "SmokeAPI.steam_api.dll".WriteManifestResource(api32);
+                Smoke.Write(api32, false);
                 installForm?.UpdateUser($"Wrote smoke: {Path.GetFileName(api32)}", LogTextBox.Action, false);
                 ProgramData.Log.Info($"[SmokeAPI] Wrote 32-bit SmokeAPI DLL", LogDestination.Unlocker);
             }
@@ -295,7 +295,7 @@ internal static class SmokeAPI
 
             if (api64_o.FileExists())
             {
-                "SmokeAPI.steam_api64.dll".WriteManifestResource(api64);
+                Smoke.Write(api64, true);
                 installForm?.UpdateUser($"Wrote smoke: {Path.GetFileName(api64)}", LogTextBox.Action, false);
                 ProgramData.Log.Info($"[SmokeAPI] Wrote 64-bit SmokeAPI DLL", LogDestination.Unlocker);
             }
@@ -319,7 +319,7 @@ internal static class SmokeAPI
                                                 proxy.IsResourceFile(ResourceIdentifier.Steamworks64))))
             {
                 proxy.DeleteFile(true);
-                installForm?.UpdateUser($"Deleted SmokeAPI: {Path.GetFileName(proxy)}", LogTextBox.Action, false);
+                installForm?.UpdateUser($"Deleted smoke: {Path.GetFileName(proxy)}", LogTextBox.Action, false);
                 ProgramData.Log.Info($"[SmokeAPI] Deleted proxy DLL: {proxy}", LogDestination.Unlocker);
             }
 
@@ -357,16 +357,15 @@ internal static class SmokeAPI
                                                         p.IsResourceFile(ResourceIdentifier.Steamworks64))))
             {
                 _path.DeleteFile(true);
-                installForm?.UpdateUser($"Deleted SmokeAPI: {Path.GetFileName(_path)}", LogTextBox.Action, false);
+                installForm?.UpdateUser($"Deleted smoke: {Path.GetFileName(_path)}", LogTextBox.Action, false);
                 ProgramData.Log.Info($"[SmokeAPI] Deleted old proxy DLL: {_path}", LogDestination.Unlocker);
             }
 
             if (path.FileExists() && !path.IsResourceFile(ResourceIdentifier.Steamworks32) &&
                 !path.IsResourceFile(ResourceIdentifier.Steamworks64))
-                throw new CustomMessageException("A non-SmokeAPI DLL named " + proxy +
+                throw new CustomMessageException("A non-unlocker DLL named " + proxy +
                                                  ".dll already exists in this directory!");
-            (binaryType == BinaryType.BIT32 ? "SmokeAPI.steam_api.dll" : "SmokeAPI.steam_api64.dll")
-                .WriteManifestResource(path);
+            Smoke.Write(path, binaryType == BinaryType.BIT64);
             installForm?.UpdateUser(
                 $"Wrote {(binaryType == BinaryType.BIT32 ? "32-bit" : "64-bit")} smoke: {Path.GetFileName(path)}",
                 LogTextBox.Action, false);
@@ -381,10 +380,11 @@ internal static class SmokeAPI
             ProgramData.Log.Info($"[SmokeAPI] Proxy install completed for directory: {directory} | Game: {selection.Name} ({selection.Id})", LogDestination.Unlocker);
         });
 
+    // SmokeAPI builds, plus every smoke build smoke.pin.json has named (see Smoke.KnownMd5s).
     internal static readonly Dictionary<ResourceIdentifier, HashSet<string>> ResourceMD5s = new()
     {
-        [ResourceIdentifier.Steamworks32] =
-        [
+        [ResourceIdentifier.Steamworks32] = new HashSet<string>(Smoke.KnownMd5s(false))
+        {
             "B2434578957CBE38BDCE0A671C1262FC", // SmokeAPI v1.0.0
             "973AB1632B747D4BF3B2666F32E34327", // SmokeAPI v1.0.1
             "C7E41F569FC6A347D67D2BFB2BD10F25", // SmokeAPI v1.0.2
@@ -402,11 +402,10 @@ internal static class SmokeAPI
             "A2728FC65BFF3305F43F87CB6E3AE448", // SmokeAPI v4.1.0
             "CA6B8DE96022A70C45E11FF6D0B55857", // SmokeAPI v4.1.1
             "0438477117293DF1EAE1B4D87E8CE084", // SmokeAPI v4.1.2
-            "2B2413E3CCDA93C3821711D089129D34", // SmokeAPI v4.1.3
-            "F6DAFE73A02CE25C946420A7B1F95647" // smoke v5.0.1 (smoke32.dll)
-        ],
-        [ResourceIdentifier.Steamworks64] =
-        [
+            "2B2413E3CCDA93C3821711D089129D34" // SmokeAPI v4.1.3
+        },
+        [ResourceIdentifier.Steamworks64] = new HashSet<string>(Smoke.KnownMd5s(true))
+        {
             "08713035CAD6F52548FF324D0487B88D", // SmokeAPI v1.0.0
             "D077737B9979D32458AC938A2978FA3C", // SmokeAPI v1.0.1
             "49122A2E2E51CBB0AE5E1D59B280E4CD", // SmokeAPI v1.0.2
@@ -424,8 +423,7 @@ internal static class SmokeAPI
             "997656BEB55D1D87918D0BF96BD5312F", // SmokeAPI v4.1.0
             "CD628177EC5D6303043E35DB6A83AB30", // SmokeAPI v4.1.1
             "3AC05641AA561C11BE706782B5D3C49D", // SmokeAPI v4.1.2
-            "B87E96F9A52D98A957B252CDAB61CBE8", // SmokeAPI v4.1.3
-            "F6A2D2B239EF033B4EA02397856164BC" // smoke v5.0.1 (smoke64.dll)
-        ]
+            "B87E96F9A52D98A957B252CDAB61CBE8" // SmokeAPI v4.1.3
+        }
     };
 }

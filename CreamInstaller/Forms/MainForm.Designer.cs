@@ -19,7 +19,7 @@ namespace CreamInstaller.Forms
 
         private void InitializeComponent()
         {
-            installButton = new RoundedButton();
+            installButton = new PrimaryButton();
             programsGroupBox = new GroupBox();
             noneFoundLabel = new Label();
             useSmokeAPILayoutPanel = new FlowLayoutPanel();
@@ -28,7 +28,7 @@ namespace CreamInstaller.Forms
             useSmokeAPIHelpButton = new RoundedButton();
             allCheckBoxLayoutPanel = new FlowLayoutPanel();
             allCheckBox = new CheckBox();
-            progressBar = new ProgressBar();
+            progressBar = new CreamInstaller.Components.FlatProgressBar();
             progressLabel = new Label();
             scanButton = new RoundedButton();
             uninstallButton = new RoundedButton();

@@ -392,10 +392,11 @@ internal static class Koaloader
                             selection.ExtraSelections.Any(s => s.Platform is Platform.Steam);
         List<(string fileName, string resource)> payloads = [];
 
+        // The 32-bit resources have no "32" in their names; smoke (null) is downloaded and verified by Smoke.
         if (steamPayload)
             payloads.Add(Program.UseSmokeAPI
-                ? ($"smoke_api{bits}.dll", $"SmokeAPI.steam_api{bits}.dll")
-                : ($"CreamAPI{bits}.dll", $"CreamAPI.steam_api{bits}.dll"));
+                ? ($"smoke_api{bits}.dll", null)
+                : ($"CreamAPI{bits}.dll", bit64 ? "CreamAPI.steam_api64.dll" : "CreamAPI.steam_api.dll"));
 
         if (selection.Platform is Platform.Epic or Platform.Paradox)
             payloads.Add(($"ScreamAPI{bits}.dll", $"ScreamAPI.EOSSDK-Win{bits}-Shipping.dll"));
@@ -415,7 +416,10 @@ internal static class Koaloader
             if (path.FileExists() && !path.IsResourceFile())
                 throw new CustomMessageException("A non-unlocker DLL named \"" + fileName +
                                                  "\" already exists in this directory!");
-            resource.WriteManifestResource(path);
+            if (resource is null)
+                Smoke.Write(path, bit64);
+            else
+                resource.WriteManifestResource(path);
             written.Add(fileName);
             installForm?.UpdateUser($"Wrote {fileName}", LogTextBox.Action, false);
             ProgramData.Log.Info($"[Koaloader] Wrote payload: {path}", LogDestination.Unlocker);

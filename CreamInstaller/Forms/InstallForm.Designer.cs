@@ -23,7 +23,7 @@ namespace CreamInstaller.Forms
         /// </summary>
         private void InitializeComponent()
         {
-            userProgressBar = new ProgressBar();
+            userProgressBar = new CreamInstaller.Components.FlatProgressBar();
             userInfoLabel = new Label();
             acceptButton = new RoundedButton();
             retryButton = new RoundedButton();

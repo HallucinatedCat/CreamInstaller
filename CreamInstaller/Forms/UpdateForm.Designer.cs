@@ -20,7 +20,7 @@ namespace CreamInstaller.Forms
             progressLabel = new Label();
             updateButton = new RoundedButton();
             ignoreButton = new RoundedButton();
-            progressBar = new ProgressBar();
+            progressBar = new CreamInstaller.Components.FlatProgressBar();
             changelogTreeView = new CustomTreeView();
             SuspendLayout();
             // 

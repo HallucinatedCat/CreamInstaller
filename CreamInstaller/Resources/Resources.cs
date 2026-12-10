@@ -47,6 +47,9 @@ internal static class Resources
     internal static void WriteManifestResource(this string resourceIdentifier, string filePath)
     {
         ProgramData.Log.Info($"[Resources] Writing manifest resource: {resourceIdentifier} -> {filePath}", LogDestination.Scan);
+        // A wrong name used to write an empty DLL into the game without any error.
+        if (Assembly.GetExecutingAssembly().GetManifestResourceInfo("CreamInstaller.Resources." + resourceIdentifier) is null)
+            throw new CustomMessageException($"CreamInstaller has no embedded resource named {resourceIdentifier}.");
         while (!Program.Canceled)
             try
             {
@@ -202,7 +205,7 @@ internal static class Resources
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> EmbeddedMd5Cache = new();
 
 #pragma warning disable CA5351
-    private static string ComputeMD5(this string filePath)
+    internal static string ComputeMD5(this string filePath)
     {
         if (!filePath.FileExists())
             return null;

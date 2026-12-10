@@ -132,35 +132,35 @@ internal static class CreamAPI
         if (old_config.FileExists())
         {
             old_config.DeleteFile();
-            installForm?.UpdateUser($"Deleted old SmokeAPI configuration: {Path.GetFileName(old_config)}",
+            installForm?.UpdateUser($"Deleted old smoke configuration: {Path.GetFileName(old_config)}",
                 LogTextBox.Action, false);
         }
 
         if (config.FileExists())
         {
             config.DeleteFile();
-            installForm?.UpdateUser($"Deleted old SmokeAPI configuration: {Path.GetFileName(config)}",
+            installForm?.UpdateUser($"Deleted old smoke configuration: {Path.GetFileName(config)}",
                 LogTextBox.Action, false);
         }
 
         if (old_log.FileExists())
         {
             old_log.DeleteFile();
-            installForm?.UpdateUser($"Deleted old SmokeAPI log: {Path.GetFileName(old_log)}",
+            installForm?.UpdateUser($"Deleted old smoke log: {Path.GetFileName(old_log)}",
                 LogTextBox.Action, false);
         }
 
         if (log.FileExists())
         {
             log.DeleteFile();
-            installForm?.UpdateUser($"Deleted old SmokeAPI log: {Path.GetFileName(log)}",
+            installForm?.UpdateUser($"Deleted old smoke log: {Path.GetFileName(log)}",
                 LogTextBox.Action, false);
         }
 
         if (cache.FileExists())
         {
             cache.DeleteFile();
-            installForm?.UpdateUser($"Deleted old SmokeAPI cache: {Path.GetFileName(cache)}",
+            installForm?.UpdateUser($"Deleted old smoke cache: {Path.GetFileName(cache)}",
                 LogTextBox.Action, false);
         }
     }
