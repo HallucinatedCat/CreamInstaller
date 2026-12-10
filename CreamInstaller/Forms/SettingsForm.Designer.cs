@@ -140,7 +140,7 @@ partial class SettingsForm
         smokeApiGroup.Size = new Size(376, 55);
         smokeApiGroup.TabIndex = 2;
         smokeApiGroup.TabStop = false;
-        smokeApiGroup.Text = "SmokeAPI";
+        smokeApiGroup.Text = "smoke";
         // 
         // defaultAppStatusLabel
         // 
@@ -162,7 +162,7 @@ partial class SettingsForm
         defaultAppStatusComboBox.Name = "defaultAppStatusComboBox";
         defaultAppStatusComboBox.Size = new Size(95, 23);
         defaultAppStatusComboBox.TabIndex = 1;
-        SettingsToolTip.SetToolTip(defaultAppStatusComboBox, "Sets the default_app_status in SmokeAPI.config.json. \"unlocked\" enables all DLC by default, \"locked\" disables them, \"original\" leaves them as-is.");
+        SettingsToolTip.SetToolTip(defaultAppStatusComboBox, "Sets the default_app_status in smoke.config.zon. \"unlocked\" enables all DLC by default, \"locked\" disables them, \"original\" leaves them as-is.");
         // 
         // updatesGroup
         // 

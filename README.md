@@ -1,6 +1,13 @@
 ### [Revived] CreamInstaller: Automatic DLC Unlocker Installer & Configuration Generator
 [![Latest Release](https://img.shields.io/github/v/release/FroggMaster/CreamInstaller?label=latest%20release)](https://github.com/FroggMaster/CreamInstaller/releases/latest) [![CI Build](https://github.com/FroggMaster/CreamInstaller/actions/workflows/ci-builds.yml/badge.svg)](https://github.com/FroggMaster/CreamInstaller/actions/workflows/ci-builds.yml)
 
+> [!NOTE]
+> **This fork of [FroggMaster/CreamInstaller](https://github.com/FroggMaster/CreamInstaller) ships [smoke](https://github.com/acidicoala/smoke) v5.0.1 instead of SmokeAPI v4.1.3.**
+> - smoke is acidicoala's Zig rewrite of SmokeAPI. Its release has signed build provenance: `gh attestation verify smoke-v5.0.1.zip --repo acidicoala/smoke`. The embedded `smoke32.dll`/`smoke64.dll` are byte-identical to that release (SHA-256 `1141d372…199aef` / `4d2c4898…a51dda`).
+> - The config is now `smoke.config.zon` (replaces `SmokeAPI.config.json`; existing SmokeAPI installs are still detected, read and cleaned up).
+> - The locally built (non-release) Koaloader `d3d8.dll` is dropped; the remaining 44 Koaloader DLLs are byte-identical to the official v3.0.4 release.
+> - In-app updates come from this fork's releases. smoke's own README notes its Windows build was tested through Proton, not yet on native Windows; if a game misbehaves, switch the toggle to CreamAPI.
+
 ![Program Preview Image](https://raw.githubusercontent.com/FroggMaster/CreamInstaller/main/preview.png)
 
 ###### **NOTE:** This is simply a preview image; this is not a list of supported games nor configurations!

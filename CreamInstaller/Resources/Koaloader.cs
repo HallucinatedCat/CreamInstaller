@@ -81,12 +81,14 @@ internal static class Koaloader
     }
 
     internal static IEnumerable<string> GetKoaloaderProxies(this string directory)
-        => from resource in EmbeddedResources
+        => (from resource in EmbeddedResources
             select resource[(resource.IndexOf('.') + 1)..]
             into resource
             select resource[(resource.IndexOf('.') + 1)..]
             into resource
-            select directory + @"\" + resource;
+            select directory + @"\" + resource)
+        // d3d8 is no longer shipped, but FroggMaster's builds installed it; keep finding it so uninstall removes it.
+        .Append(directory + @"\d3d8.dll");
 
     internal static void GetKoaloaderComponents(this string directory, out string old_config, out string config, out string log)
     {

@@ -27,59 +27,51 @@ internal static class SmokeAPI
         api32_o = directory + @"\steam_api_o.dll";
         api64 = directory + @"\steam_api64.dll";
         api64_o = directory + @"\steam_api64_o.dll";
-        old_config = directory + @"\SmokeAPI.json";
-        config = directory + @"\SmokeAPI.config.json";
-        old_log = directory + @"\SmokeAPI.log";
-        log = directory + @"\SmokeAPI.log.log";
+        // smoke (the Zig rewrite of SmokeAPI) files; the old_* paths are SmokeAPI v4 leftovers to detect and clean up.
+        old_config = directory + @"\SmokeAPI.config.json";
+        config = directory + @"\" + SmokeConfig.FileName;
+        old_log = directory + @"\SmokeAPI.log.log";
+        log = directory + @"\smoke.log.jsonl";
         cache = directory + @"\SmokeAPI.cache.json";
     }
 
     internal static (HashSet<string> enabledDlcIds, HashSet<string> disabledDlcIds, string defaultAppStatus) ReadConfigDlcIds(string directory, HashSet<string> allDlcIds = null)
     {
-        directory.GetSmokeApiComponents(out _, out _, out _, out _, out _, out string config, out _, out _, out _);
+        directory.GetSmokeApiComponents(out _, out _, out _, out _, out string legacyConfig, out string config, out _,
+            out _, out _);
+        if (!config.FileExists())
+            config = legacyConfig; // a SmokeAPI v4 install keeps its DLC choices until it is regenerated as smoke
         if (!config.FileExists())
             return (null, null, null);
 
         try
         {
-            string json = File.ReadAllText(config, Encoding.UTF8);
-            JObject obj = JObject.Parse(json);
+            string text = File.ReadAllText(config, Encoding.UTF8);
+            (string defaultAppStatus, Dictionary<string, string> dlcStatus, HashSet<string> extraDlcIds) =
+                config == legacyConfig ? ReadLegacyConfig(text) : SmokeConfig.Read(text);
 
             HashSet<string> enabled = [];
             HashSet<string> disabled = [];
             int overrideLocked = 0, overrideUnlocked = 0, overrideOriginal = 0;
-            HashSet<string> allOverriddenIds = [];
-            string defaultAppStatus = obj["default_app_status"]?.ToString() ?? "unlocked";
-
-            if (obj["override_dlc_status"] is JObject overrideStatus)
-                foreach (JProperty prop in overrideStatus.Properties())
+            foreach ((string id, string status) in dlcStatus)
+                switch (status)
                 {
-                    _ = allOverriddenIds.Add(prop.Name);
-                    switch (prop.Value.ToString())
-                    {
-                        case "locked":
-                            disabled.Add(prop.Name);
-                            overrideLocked++;
-                            break;
-                        case "unlocked":
-                            enabled.Add(prop.Name);
-                            overrideUnlocked++;
-                            break;
-                        case "original":
-                            overrideOriginal++;
-                            break;
-                    }
+                    case "locked":
+                        disabled.Add(id);
+                        overrideLocked++;
+                        break;
+                    case "unlocked":
+                        enabled.Add(id);
+                        overrideUnlocked++;
+                        break;
+                    case "original":
+                        overrideOriginal++;
+                        break;
                 }
 
-            int extraDlcEntries = 0;
-            if (obj["extra_dlcs"] is JObject extraDlcs)
-                foreach (JProperty appProp in extraDlcs.Properties())
-                    if (appProp.Value["dlcs"] is JObject dlcs)
-                        foreach (JProperty dlcProp in dlcs.Properties())
-                        {
-                            enabled.Add(dlcProp.Name);
-                            extraDlcEntries++;
-                        }
+            enabled.UnionWith(extraDlcIds);
+            int extraDlcEntries = extraDlcIds.Count;
+            HashSet<string> allOverriddenIds = [.. dlcStatus.Keys];
 
             int notPresent = allDlcIds?.Count(id => !allOverriddenIds.Contains(id)) ?? 0;
 
@@ -94,6 +86,23 @@ internal static class SmokeAPI
             ProgramData.Log.Error($"[SmokeAPI] Error reading config: {config}", e);
             return (null, null, null);
         }
+    }
+
+    /// <summary>Reads a SmokeAPI v4 SmokeAPI.config.json into the same shape as <see cref="SmokeConfig.Read"/>.</summary>
+    private static (string defaultAppStatus, Dictionary<string, string> dlcStatus, HashSet<string> extraDlcIds)
+        ReadLegacyConfig(string json)
+    {
+        JObject obj = JObject.Parse(json);
+        Dictionary<string, string> dlcStatus = [];
+        if (obj["override_dlc_status"] is JObject overrideStatus)
+            foreach (JProperty prop in overrideStatus.Properties())
+                dlcStatus[prop.Name] = prop.Value.ToString();
+        HashSet<string> extraDlcIds = [];
+        if (obj["extra_dlcs"] is JObject extraDlcs)
+            foreach (JProperty appProp in extraDlcs.Properties())
+                if (appProp.Value["dlcs"] is JObject dlcs)
+                    extraDlcIds.UnionWith(dlcs.Properties().Select(dlcProp => dlcProp.Name));
+        return (obj["default_app_status"]?.ToString() ?? "unlocked", dlcStatus, extraDlcIds);
     }
 
     internal static void CheckConfig(string directory, Selection selection, InstallForm installForm = null)
@@ -136,115 +145,27 @@ internal static class SmokeAPI
                 false);
         }
         ProgramData.Log.Info($"[SmokeAPI] Generating configuration with {overrideDlc.Count} locked DLCs, {injectDlc.Count} injected DLCs | Config: {config} | Game: {selection.Name} ({selection.Id})", LogDestination.Unlocker);
-        config.CreateFile(true, installForm)?.Close();
-        StreamWriter writer = new(config, true, Encoding.UTF8);
-        WriteConfig(writer, selection.Id,
-            new(extraApps.ToDictionary(extraApp => extraApp.Key, extraApp => extraApp.Value),
-                PlatformIdComparer.String),
-            new(overrideDlc.ToDictionary(dlc => dlc.Id, dlc => dlc), PlatformIdComparer.String),
-            new(injectDlc.ToDictionary(dlc => dlc.Id, dlc => dlc), PlatformIdComparer.String), installForm);
-        writer.Flush();
-        writer.Close();
-        ProgramData.Log.Info($"[SmokeAPI] Configuration generated: {config} | Game: {selection.Name} ({selection.Id})", LogDestination.Unlocker);
-    }
-
-    private static void WriteConfig(StreamWriter writer, string appId,
-        SortedList<string, (string name, SortedList<string, SelectionDLC> injectDlc)> extraApps,
-        SortedList<string, SelectionDLC> overrideDlc, SortedList<string, SelectionDLC> injectDlc,
-        InstallForm installForm = null)
-    {
-        writer.WriteLine("{");
-        /*writer.WriteLine("  \"$schema\": \"https://raw.githubusercontent.com/acidicoala/SmokeAPI/refs/tags/v4.0.0/res/SmokeAPI.schema.json\",");*/
-        writer.WriteLine("  \"$version\": 4,");
-        writer.WriteLine("  \"logging\": false,");
-        writer.WriteLine("  \"log_steam_http\": false,");
+        List<SelectionDLC> lockedDlc = [.. overrideDlc.OrderBy(dlc => dlc.Id, PlatformIdComparer.String)];
+        List<(string appId, IEnumerable<SelectionDLC> dlcs)> extraDlcs = [];
+        if (injectDlc.Count > 0)
+            extraDlcs.Add((selection.Id, injectDlc.OrderBy(dlc => dlc.Id, PlatformIdComparer.String)));
+        extraDlcs.AddRange(extraApps.Select(extraApp => (extraApp.Key, (IEnumerable<SelectionDLC>)extraApp.Value.injectDlc.Values)));
+        foreach (SelectionDLC dlc in lockedDlc)
+            installForm?.UpdateUser($"Added locked DLC to {SmokeConfig.FileName} with appid {dlc.Id} ({dlc.Name})",
+                LogTextBox.Action, false);
+        foreach (SelectionDLC dlc in extraDlcs.SelectMany(extraApp => extraApp.dlcs))
+            installForm?.UpdateUser($"Added extra DLC to {SmokeConfig.FileName} with appid {dlc.Id} ({dlc.Name})",
+                LogTextBox.Action, false);
         string defaultStatus = Program.DefaultAppStatus switch
         {
             DefaultAppStatus.Locked => "locked",
             DefaultAppStatus.Original => "original",
             _ => "unlocked"
         };
-        writer.WriteLine($"  \"default_app_status\": \"{defaultStatus}\",");
-        writer.WriteLine("  \"override_app_status\": {},");
-        if (overrideDlc.Count > 0)
-        {
-            writer.WriteLine("  \"override_dlc_status\": {");
-            KeyValuePair<string, SelectionDLC> lastOverrideDlc = overrideDlc.Last();
-            foreach (KeyValuePair<string, SelectionDLC> pair in overrideDlc)
-            {
-                SelectionDLC selectionDlc = pair.Value;
-                writer.WriteLine($"    \"{selectionDlc.Id}\": \"locked\"{(pair.Equals(lastOverrideDlc) ? "" : ",")}");
-                installForm?.UpdateUser(
-                    $"Added locked DLC to SmokeAPI.config.json with appid {selectionDlc.Id} ({selectionDlc.Name})",
-                    LogTextBox.Action,
-                    false);
-            }
-
-            writer.WriteLine("  },");
-        }
-        else
-            writer.WriteLine("  \"override_dlc_status\": {},");
-
-        writer.WriteLine("  \"auto_inject_inventory\": true,");
-        writer.WriteLine("  \"extra_inventory_items\": [],");
-        if (injectDlc.Count > 0 || extraApps.Count > 0)
-        {
-            writer.WriteLine("  \"extra_dlcs\": {");
-            if (injectDlc.Count > 0)
-            {
-                writer.WriteLine("    \"" + appId + "\": {");
-                writer.WriteLine("      \"dlcs\": {");
-                KeyValuePair<string, SelectionDLC> lastInjectDlc = injectDlc.Last();
-                foreach (KeyValuePair<string, SelectionDLC> pair in injectDlc)
-                {
-                    SelectionDLC selectionDlc = pair.Value;
-                    writer.WriteLine(
-                        $"        \"{selectionDlc.Id}\": \"{selectionDlc.Name}\"{(pair.Equals(lastInjectDlc) ? "" : ",")}");
-                    installForm?.UpdateUser(
-                        $"Added extra DLC to SmokeAPI.config.json with appid {selectionDlc.Id} ({selectionDlc.Name})",
-                        LogTextBox.Action,
-                        false);
-                }
-
-                writer.WriteLine("      }");
-                writer.WriteLine(extraApps.Count > 0 ? "    }," : "    }");
-            }
-
-            if (extraApps.Count > 0)
-            {
-                KeyValuePair<string, (string name, SortedList<string, SelectionDLC> injectDlc)> lastExtraApp =
-                    extraApps.Last();
-                foreach (KeyValuePair<string, (string name, SortedList<string, SelectionDLC> injectDlc)> pair in
-                         extraApps)
-                {
-                    string extraAppId = pair.Key;
-                    (string _ /*extraAppName*/, SortedList<string, SelectionDLC> extraInjectDlc) = pair.Value;
-                    writer.WriteLine("    \"" + extraAppId + "\": {");
-                    writer.WriteLine("      \"dlcs\": {");
-                    //installForm?.UpdateUser($"Added extra app to SmokeAPI.config.json with appid {extraAppId} ({extraAppName})", LogTextBox.Action, false);
-                    KeyValuePair<string, SelectionDLC> lastExtraAppDlc = extraInjectDlc.Last();
-                    foreach (KeyValuePair<string, SelectionDLC> extraPair in extraInjectDlc)
-                    {
-                        SelectionDLC selectionDlc = extraPair.Value;
-                        writer.WriteLine(
-                            $"        \"{selectionDlc.Id}\": \"{selectionDlc.Name}\"{(extraPair.Equals(lastExtraAppDlc) ? "" : ",")}");
-                        installForm?.UpdateUser(
-                            $"Added extra DLC to SmokeAPI.config.json with appid {selectionDlc.Id} ({selectionDlc.Name})",
-                            LogTextBox.Action, false);
-                    }
-
-                    writer.WriteLine("      }");
-                    writer.WriteLine(pair.Equals(lastExtraApp) ? "    }" : "    },");
-                }
-            }
-
-            writer.WriteLine("  }");
-        }
-        else
-            writer.WriteLine("  \"extra_dlcs\": {}");
-
-        writer.WriteLine("}");
-        ProgramData.Log.Info($"[SmokeAPI] Wrote config with {overrideDlc.Count} locked DLCs, {injectDlc.Count} injected DLCs, {extraApps.Count} extra apps | AppId: {appId}", LogDestination.Unlocker);
+        config.WriteFile(SmokeConfig.Write(defaultStatus, lockedDlc.Select(dlc => dlc.Id),
+                extraDlcs.Select(extraApp => (extraApp.appId, extraApp.dlcs.Select(dlc => (dlc.Id, dlc.Name))))),
+            true, installForm, new UTF8Encoding(false));
+        ProgramData.Log.Info($"[SmokeAPI] Configuration generated: {config} | Game: {selection.Name} ({selection.Id})", LogDestination.Unlocker);
     }
 
     private static void DeleteCreamApiComponents(string directory, InstallForm installForm = null)
@@ -360,7 +281,7 @@ internal static class SmokeAPI
             if (api32_o.FileExists())
             {
                 "SmokeAPI.steam_api.dll".WriteManifestResource(api32);
-                installForm?.UpdateUser($"Wrote SmokeAPI: {Path.GetFileName(api32)}", LogTextBox.Action, false);
+                installForm?.UpdateUser($"Wrote smoke: {Path.GetFileName(api32)}", LogTextBox.Action, false);
                 ProgramData.Log.Info($"[SmokeAPI] Wrote 32-bit SmokeAPI DLL", LogDestination.Unlocker);
             }
 
@@ -375,7 +296,7 @@ internal static class SmokeAPI
             if (api64_o.FileExists())
             {
                 "SmokeAPI.steam_api64.dll".WriteManifestResource(api64);
-                installForm?.UpdateUser($"Wrote SmokeAPI: {Path.GetFileName(api64)}", LogTextBox.Action, false);
+                installForm?.UpdateUser($"Wrote smoke: {Path.GetFileName(api64)}", LogTextBox.Action, false);
                 ProgramData.Log.Info($"[SmokeAPI] Wrote 64-bit SmokeAPI DLL", LogDestination.Unlocker);
             }
 
@@ -446,7 +367,7 @@ internal static class SmokeAPI
             (binaryType == BinaryType.BIT32 ? "SmokeAPI.steam_api.dll" : "SmokeAPI.steam_api64.dll")
                 .WriteManifestResource(path);
             installForm?.UpdateUser(
-                $"Wrote {(binaryType == BinaryType.BIT32 ? "32-bit" : "64-bit")} SmokeAPI: {Path.GetFileName(path)}",
+                $"Wrote {(binaryType == BinaryType.BIT32 ? "32-bit" : "64-bit")} smoke: {Path.GetFileName(path)}",
                 LogTextBox.Action, false);
             ProgramData.Log.Info($"[SmokeAPI] Wrote proxy DLL: {path}", LogDestination.Unlocker);
 
@@ -480,7 +401,8 @@ internal static class SmokeAPI
             "A2728FC65BFF3305F43F87CB6E3AE448", // SmokeAPI v4.1.0
             "CA6B8DE96022A70C45E11FF6D0B55857", // SmokeAPI v4.1.1
             "0438477117293DF1EAE1B4D87E8CE084", // SmokeAPI v4.1.2
-            "2B2413E3CCDA93C3821711D089129D34" // SmokeAPI v4.1.3
+            "2B2413E3CCDA93C3821711D089129D34", // SmokeAPI v4.1.3
+            "F6DAFE73A02CE25C946420A7B1F95647" // smoke v5.0.1 (smoke32.dll)
         ],
         [ResourceIdentifier.Steamworks64] =
         [
@@ -501,7 +423,8 @@ internal static class SmokeAPI
             "997656BEB55D1D87918D0BF96BD5312F", // SmokeAPI v4.1.0
             "CD628177EC5D6303043E35DB6A83AB30", // SmokeAPI v4.1.1
             "3AC05641AA561C11BE706782B5D3C49D", // SmokeAPI v4.1.2
-            "B87E96F9A52D98A957B252CDAB61CBE8" // SmokeAPI v4.1.3
+            "B87E96F9A52D98A957B252CDAB61CBE8", // SmokeAPI v4.1.3
+            "F6A2D2B239EF033B4EA02397856164BC" // smoke v5.0.1 (smoke64.dll)
         ]
     };
 }

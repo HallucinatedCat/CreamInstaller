@@ -41,7 +41,7 @@ internal static class Program
     internal static readonly string? ShortCommitHash =
         CommitHash is { Length: >= 7 } ? CommitHash[..7] : CommitHash;
 
-    internal const string RepositoryOwner = "FroggMaster";
+    internal const string RepositoryOwner = "HallucinatedCat"; // this fork ships smoke; FroggMaster builds ship SmokeAPI
     internal static readonly string RepositoryName = Name;
     internal static readonly string RepositoryPackage = Name + ".zip";
     internal static readonly string RepositoryExecutable = Name + ".exe";

@@ -116,7 +116,7 @@ namespace CreamInstaller.Forms
             useSmokeApiLabel.Name = "useSmokeApiLabel";
             useSmokeApiLabel.Size = new System.Drawing.Size(175, 15);
             useSmokeApiLabel.TabIndex = 3;
-            useSmokeApiLabel.Text = "Selected Unlocker: SmokeAPI";
+            useSmokeApiLabel.Text = "Selected Unlocker: smoke";
             useSmokeApiLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // useSmokeAPIHelpButton
@@ -131,8 +131,8 @@ namespace CreamInstaller.Forms
             useSmokeAPIHelpButton.Text = "?";
             useSmokeAPIHelpButton.UseVisualStyleBackColor = true;
             useSmokeAPIHelpButton.Click += OnUseSmokeAPIHelpButtonClicked;
-            mainToolTip.SetToolTip(useSmokeAPIHelpButton, "Learn more about the SmokeAPI and CreamAPI unlocker engines.");
-            mainToolTip.SetToolTip(useSmokeApiToggle, "Switch between SmokeAPI (on) and CreamAPI (off) unlocker engines for Steam and Paradox games.");
+            mainToolTip.SetToolTip(useSmokeAPIHelpButton, "Learn more about the smoke and CreamAPI unlocker engines.");
+            mainToolTip.SetToolTip(useSmokeApiToggle, "Switch between smoke (on) and CreamAPI (off) unlocker engines for Steam and Paradox games.");
             // 
             // allCheckBoxLayoutPanel
             // 

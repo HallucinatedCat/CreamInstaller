@@ -1961,7 +1961,7 @@ internal sealed partial class MainForm : CustomForm
     private void OnUseSmokeApiToggleChanged(object sender, EventArgs e)
     {
         Program.UseSmokeAPI = useSmokeApiToggle.Checked;
-        useSmokeApiLabel.Text = useSmokeApiToggle.Checked ? "Selected Unlocker: SmokeAPI" : "Selected Unlocker: CreamAPI";
+        useSmokeApiLabel.Text = useSmokeApiToggle.Checked ? "Selected Unlocker: smoke" : "Selected Unlocker: CreamAPI";
         foreach (Selection selection in Selection.All.Keys)
             selection.ResetProxyDefaultCache();
         ProgramData.SaveSettings(Program.AppSettings);
@@ -1978,13 +1978,13 @@ internal sealed partial class MainForm : CustomForm
             "- Uses a cream_api.ini config file that lists each DLC to unlock by its app ID.\n" +
             "- Has an Extra Protection setting that can be used if the game has SteamAPI DLL verification\n" +
             "\n" +
-            "SmokeAPI\n" +
+            "smoke (acidicoala's Zig rewrite of SmokeAPI, with signed build provenance)\n" +
             "- Designed to work without a config file and automatically unlocks all DLCs for a game.\n" +
-            "- Has an optional SmokeAPI.config.json to override which DLCs are locked or unlocked.\n" +
+            "- Has an optional smoke.config.zon to override which DLCs are locked or unlocked.\n" +
             "- Can spoof Steam inventory items\n" +
             "\n" +
-            "If some games don't launch with SmokeAPI enabled, try toggling this setting to CreamAPI then Generate and Install again.",
-            customFormText: "Use SmokeAPI");
+            "If some games don't launch with smoke enabled, try toggling this setting to CreamAPI then Generate and Install again.",
+            customFormText: "Use smoke");
     }
 
     private void programsGroupBox_Enter(object sender, EventArgs e) { }
@@ -2011,7 +2011,7 @@ internal sealed partial class MainForm : CustomForm
         if (useSmokeApiToggle is not null)
         {
             useSmokeApiToggle.Checked = Program.UseSmokeAPI;
-            useSmokeApiLabel.Text = Program.UseSmokeAPI ? "Selected Unlocker: SmokeAPI" : "Selected Unlocker: CreamAPI";
+            useSmokeApiLabel.Text = Program.UseSmokeAPI ? "Selected Unlocker: smoke" : "Selected Unlocker: CreamAPI";
         }
     }
 }
